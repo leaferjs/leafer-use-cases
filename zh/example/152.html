@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>PCB 板层查看器</title>
+<style>
+  body { margin:24px; font:16px sans-serif; color:#233550 }
+  label, button { margin:0 14px 14px 0 }
+  button { padding:7px 12px }
+  #view { width:560px; height:340px; background:#132738 }
+</style>
+<div id="layers"></div>
+<button id="reload">逆序重载</button><button id="reset">显示全部</button>
+<div id="view"></div>
+<p><output></output></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，组织板层和图元 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 560, height: 340 })
+  const root = new U.Group({ x: 40, y: 30 })
+  board.add(root)
+  root.add(new U.Rect({ width: 480, height: 280, fill: '#194c47', cornerRadius: 12 }))
+  const stack = new U.Group()
+  root.add(stack)
+  // 模拟解析结果，坐标单位为毫米，原点在左下角
+  const layers = [
+    { id: 'F.Cu', z: 20, color: '#f49d52', lines: [
+      [4, 6, 12, 6, 12, 23, 42, 23], [22, 4, 22, 14, 44, 14]
+    ] },
+    { id: 'F.SilkS', z: 30, color: '#ffffff', lines: [
+      [2, 2, 46, 2, 46, 26, 2, 26, 2, 2], [18, 18, 26, 18, 26, 10, 18, 10, 18, 18]
+    ] },
+    { id: 'B.Cu', z: 10, color: '#70c0ff', lines: [
+      [4, 11, 32, 11, 32, 25], [6, 20, 39, 20, 39, 4]
+    ] }
+  ]
+  const hidden = new Set()
+  const groups = new Map()
+  const controls = document.querySelector('#layers')
+  function report() {
+    const visible = stack.children.filter(g => g.visible).map(g => g.id)
+    document.querySelector('output').textContent = '从底到顶 · ' + (visible.join(' → ') || '仅基板')
+  }
+  function mount(rows) {
+    stack.removeAll()
+    groups.clear()
+    controls.replaceChildren()
+    for (const layer of [...rows].sort((a, b) => a.z - b.z)) {
+      const group = new U.Group({ id: layer.id, visible: !hidden.has(layer.id) })
+      groups.set(layer.id, group)
+      stack.add(group)
+      for (const line of layer.lines) {
+        const points = line.map((v, i) => (i % 2 ? 28 - v : v) * 10)
+        group.add(new U.Line({ points, stroke: layer.color, strokeWidth: layer.z === 30 ? 2 : 7 }))
+      }
+      // 开关只修改对应组，重载时通过板层 ID 恢复
+      const label = document.createElement('label')
+      const box = document.createElement('input')
+      box.type = 'checkbox'
+      box.checked = group.visible
+      box.onchange = () => {
+        if (box.checked) hidden.delete(layer.id)
+        else hidden.add(layer.id)
+        groups.get(layer.id).visible = box.checked
+        report()
+      }
+      label.append(box, layer.id)
+      controls.append(label)
+    }
+    report()
+  }
+  document.querySelector('#reload').onclick = () => mount(layers.reverse())
+  document.querySelector('#reset').onclick = () => { hidden.clear(); mount(layers) }
+  mount(layers)
+</script>
+</html>

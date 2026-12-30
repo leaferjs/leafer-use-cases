@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在线相册怎么按照片方向匹配跨页版式？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">换成双横图</button>
+<button type="button" id="b1">恢复混合方向</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const A = "#ffb754"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const path = (data, extra = {}, parent = board) =>
+      add(new U.Path({ path: data, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const paper=add(new U.Group())
+  const pictures=[{w:280,h:160,fill:'#74959d'},{w:145,h:228,fill:'#6c668f'},{w:290,h:151,fill:'#a16b54'}]
+  function render(ids){
+    paper.removeAll()
+    rect(25,48,610,264,'#f5efe3',{cornerRadius:12},paper)
+    rect(323,48,14,264,'#d7c9b8',{},paper)
+    ids.forEach((id,i)=>{
+      const {w,h,fill}=pictures[id]
+      const [sw,sh]=w>=h?[246,148]:[139,214]
+      const slot=add(new U.Group({x: (i?481:178)-sw/2,y:180-sh/2}),paper)
+      rect(0,0,sw,sh,'#fff',{mask:'path'},slot)
+      // 用 cover 适配预览，遮罩维持纸面槽位。
+      const k=Math.max(sw/w,sh/h)
+      const photo=add(new U.Group({x:(sw-w*k)/2,y:(sh-h*k)/2,scaleX:k,scaleY:k}),slot)
+      rect(0,0,w,h,fill,{},photo)
+      dot(w*0.7,h*0.28,22,A,{},photo)
+      path('M0 '+h+' L'+w*0.46+' '+h*0.42+' L'+w+' '+h+' Z',{fill:R},photo)
+    })
+    say(ids[1]===1?'横图 + 竖图':'两张横图')
+  }
+  $('b0').onclick=()=>render([0,2])
+  $('b1').onclick=()=>render([0,1])
+  render([0,1])
+</script>
+</html>

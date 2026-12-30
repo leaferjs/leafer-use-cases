@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse Vehicle Replay</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #edf4f1; color: #223a34; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 555px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #dce9e2 }
+  #stage { width: 555px; height: 240px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>Warehouse Vehicle Replay</h1>
+  <div class="controls">
+    <button id="play">Play route</button>
+    <button id="pause">Pause</button>
+    <label for="time">Time (ms)</label>
+    <input id="time" type="range" min="0" max="5200" value="0" step="1">
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script src="https://unpkg.com/@leafer-in/motion-path@2.3.6/dist/motion-path.min.js"></script> <!-- @leafer-in/motion-path motion-path plugin for sampling coordinates along a route -->
+<script>
+  const { Leafer: LeaferCanvas, Rect, Text, Path } = LeaferUI
+  const board = new LeaferCanvas({ view: document.querySelector('#stage'), type: 'design' })
+  const slider = document.querySelector('#time')
+  const status = document.querySelector('#status')
+  board.add(new Rect({ x: 30, y: 69, width: 204, height: 67, cornerRadius: 9, fill: '#bdcfbe' }))
+  board.add(new Rect({ x: 316, y: 101, width: 206, height: 94, cornerRadius: 9, fill: '#bdcfbe' }))
+  board.add(new Text({ x: 32, y: 188, text: 'Pickup', fontSize: 15, fill: '#223a34' }))
+  board.add(new Text({ x: 449, y: 26, text: 'Handoff', fontSize: 15, fill: '#223a34' }))
+
+  const route = new Path({ path: 'M 52 170 L 222 170 Q 263 170 263 130 L 263 104 Q 263 62 305 62 L 502 62',
+    stroke: '#6d9483', strokeWidth: 4, motionPath: true })
+  const vehicle = new Path({ path: 'M 0 0 L 22 0 L 33 11 L 22 22 L 0 22 Z',
+    around: 'center', fill: '#9d503a' })
+  board.add(route)
+  board.add(vehicle)
+
+  // Mock samples contain timestamps and matched route fractions. Repeated progress represents a stop.
+  const samples = [{ ms: 0, progress: 0 }, { ms: 1400, progress: 0.33 },
+    { ms: 2600, progress: 0.33 }, { ms: 5200, progress: 1 }]
+  const duration = samples.at(-1).ms
+
+  function seek(ms) {
+    const end = samples.findIndex(sample => sample.ms >= ms)
+    const before = samples[Math.max(0, end - 1)]
+    const after = samples[end]
+    const rate = before === after ? 0 : (ms - before.ms) / (after.ms - before.ms)
+    const progress = before.progress + rate * (after.progress - before.progress)
+    // Interpolate route distance over time, then sample position and heading on the path.
+    vehicle.set(route.getMotionPoint(progress * route.getMotionTotal()))
+    slider.value = Math.round(ms)
+    status.textContent = slider.value + ' ms · Route progress ' + Math.round(progress * 100) + '%'
+  }
+
+  let loop = 0
+  function pause() {
+    cancelAnimationFrame(loop)
+    loop = 0
+  }
+
+  document.querySelector('#pause').onclick = pause
+  slider.oninput = () => {
+    pause()
+    seek(Number(slider.value))
+  }
+  document.querySelector('#play').onclick = () => {
+    if (loop) return
+    const offset = Number(slider.value) === duration ? 0 : Number(slider.value)
+    const startedAt = performance.now()
+    function step(now) {
+      const ms = Math.max(0, Math.min(duration, offset + now - startedAt))
+      seek(ms)
+      loop = ms < duration ? requestAnimationFrame(step) : 0
+    }
+    loop = requestAnimationFrame(step)
+  }
+  seek(0)
+</script>
+</html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sprite foot pivots</title>
+<style>
+  body { margin: 24px; background: #16233b; color: white; font: 16px system-ui }
+  main { overflow: auto }
+  #view { width: 600px; height: 340px }
+  button { padding: 8px 14px; margin: 10px 4px 0 0; cursor: pointer }
+</style>
+<p>Drag the orange handle center to the midpoint of the sole, then apply.</p>
+<main><div id="view"></div></main>
+<button id="next">Next frame</button>
+<button id="apply">Apply pivot</button>
+<button id="reset">Reset</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and editor for moving the pivot handle -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const board = app.tree
+  const target = { x: 300, y: 270 }
+  const frames = [
+    { foot: [90, 180], body: 100 },
+    { foot: [120, 150], body: 76 }
+  ]
+  board.add(new U.Line({ points: [36, 270, 564, 270], stroke: '#8cdac9', strokeWidth: 2 }))
+  board.add(new U.Line({ points: [300, 30, 300, 320], stroke: '#8cdac9', strokeWidth: 2 }))
+  const sprite = new U.Box({ width: 200, height: 210, stroke: '#8396b7', strokeWidth: 1 })
+  board.add(sprite)
+  const handle = new U.Ellipse({ width: 18, height: 18, fill: '#ff844c', editable: true })
+  board.add(handle)
+  let index = 0
+
+  function show() {
+    app.editor.cancel()
+    const f = frames[index]
+    const [x, y] = f.foot
+    sprite.removeAll()
+    sprite.add(new U.Rect({ x: x - 44, y: y - f.body - 18, width: 88, height: f.body,
+      cornerRadius: 24, fill: '#ffd884' }))
+    for (const offset of [-24, 12]) {
+      sprite.add(new U.Rect({ x: x + offset, y: y - f.body, width: 12, height: 16, fill: '#16233b' }))
+    }
+    sprite.add(new U.Rect({ x: x - 40, y: y - 18, width: 80, height: 18, fill: '#68b6ff' }))
+    // Align each frame to the stage crosshair using its own local pivot.
+    sprite.set({ x: target.x - f.pivot.x, y: target.y - f.pivot.y })
+    handle.set({ x: target.x - 9, y: target.y - 9 })
+    report()
+  }
+  function readPivot() {
+    return sprite.getInnerPoint({ x: handle.x + 9, y: handle.y + 9 })
+  }
+  function report() {
+    const p = readPivot()
+    document.querySelector('pre').textContent = 'Frame ' + (index + 1) + ' · Pivot ' +
+      Math.round(p.x) + ', ' + Math.round(p.y)
+  }
+  app.editor.on('editor.move', report)
+  document.querySelector('#apply').onclick = () => {
+    const p = readPivot()
+    frames[index].pivot = { x: Math.round(p.x), y: Math.round(p.y) }
+    show()
+  }
+  document.querySelector('#next').onclick = () => {
+    index = (index + 1) % frames.length
+    show()
+  }
+  function reset() {
+    frames.forEach(f => { f.pivot = { x: 90, y: 180 } })
+    index = 0
+    show()
+  }
+  document.querySelector('#reset').onclick = reset
+  reset()
+</script>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draw water levels and sludge layers across tanks with LeaferJS</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">Next sample</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui canvas and shapes -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const board = new U.Leafer({ view: $('stage') })
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  const frames = [[[4, 1], [4.5, 1.2]], [[2.5, 1], [2, 3]]]
+  const tanks = [5, 6].map((depth, i) => {
+    const x = 80 + i * 300
+    label('AB'[i] + '   /   ' + depth + ' m', x, 20)
+    const tank = new U.Group({ x, y: 60 })
+    board.add(tank)
+    rect(0, 0, 190, 240, ink, { mask: true, cornerRadius: 22 }, tank)
+    const layer = color => rect(0, 0, 190, 240, color, {}, tank)
+    layer('#edf2f7')
+    const water = layer('#59b7dc'), sludge = layer('#995c37')
+    const note = label('', x, 320)
+    return ([w, s]) => {
+      // Clamp display heights only.
+      const h = Math.max(0, Math.min(w, depth))
+      water.y = 240 * (1 - h / depth)
+      sludge.y = 240 * (1 - Math.max(0, Math.min(h, s)) / depth)
+      const bad = s > w || s < 0 || w > depth || w < 0
+      note.text = 'Water ' + w + ' / Sludge ' + s + ' m' + (bad ? ' ⚠' : '')
+      note.fill = bad ? '#b42b30' : ink
+    }
+  })
+  let frame = 0
+  function render() {
+    tanks.forEach((update, i) => update(frames[frame][i]))
+  }
+  $('b0').onclick = () => { frame = 1 - frame; render() }
+  render()
+</script>
+</html>

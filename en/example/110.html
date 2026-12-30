@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Dashboard widgets</title>
+<style>
+  body { margin: 24px; background: #101a2c; color: white; font: 16px system-ui }
+  main { display: flex; gap: 20px; overflow: auto }
+  aside { min-width: 120px }
+  aside div { padding: 14px; margin-bottom: 12px; background: #29405e; cursor: grab }
+  #view { flex: none; width: 640px; height: 360px; background: #1b2b43 }
+  #view.over { outline: 2px dashed #63dac7; outline-offset: -3px }
+</style>
+<p>Drag a widget from the left, then move the whole card.</p>
+<main>
+  <aside>
+    <div draggable="true" data-kind="bars">Bar chart</div>
+    <div draggable="true" data-kind="metric">Metric</div>
+  </aside>
+  <div id="view"></div>
+</main>
+<pre></pre>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and editor for selection and movement -->
+<script>
+  const U = LeaferUI
+  const view = document.querySelector('#view')
+  const app = new U.App({ view, tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const mime = 'application/x-dashboard-kind'
+  const names = new Map([['bars', 'Bar chart'], ['metric', 'Metric']])
+  const w = 200, h = 130
+  let count = 0
+
+  function create(kind, x, y) {
+    const box = new U.Box({ x, y, width: w, height: h, fill: '#324b6a',
+      cornerRadius: 12, editable: true, hitChildren: false,
+      id: 'widget-' + (++count), data: { kind } })
+    box.add(new U.Text({ x: 16, y: 12, fontSize: 18, text: names.get(kind), fill: 'white' }))
+    if (kind === 'bars') {
+      ;[36, 60, 43, 70, 54].forEach((height, i) => {
+        box.add(new U.Rect({ x: 18 + i * 34, y: 112 - height,
+          width: 22, height, fill: '#73dfca' }))
+      })
+    } else {
+      box.add(new U.Text({ x: 16, y: 54, fontSize: 36, text: '86%', fill: '#73dfca' }))
+    }
+    app.tree.add(box)
+    app.editor.select(box)
+    report()
+  }
+
+  function report() {
+    document.querySelector('pre').textContent = app.tree.children.map(node =>
+      [node.id, node.data.kind, node.x, node.y].join('  ')).join('\n')
+  }
+  app.editor.on('editor.move', report)
+  for (const item of document.querySelectorAll('[data-kind]')) {
+    item.ondragstart = e => {
+      // Send only the type and create a fresh instance on drop.
+      e.dataTransfer.setData(mime, item.dataset.kind)
+      e.dataTransfer.effectAllowed = 'copy'
+    }
+    item.ondragend = () => view.classList.remove('over')
+  }
+  view.ondragover = e => {
+    if (!e.dataTransfer.types.includes(mime)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    view.classList.add('over')
+  }
+  view.ondragleave = e => {
+    if (!view.contains(e.relatedTarget)) view.classList.remove('over')
+  }
+  view.ondrop = e => {
+    e.preventDefault()
+    view.classList.remove('over')
+    const kind = e.dataTransfer.getData(mime)
+    if (!names.has(kind)) return
+    const rect = view.getBoundingClientRect()
+    // Center the card on the drop and keep it inside the design area.
+    const x = Math.max(0, Math.min(rect.width - w, e.clientX - rect.left - w / 2))
+    const y = Math.max(0, Math.min(rect.height - h, e.clientY - rect.top - h / 2))
+    create(kind, x, y)
+  }
+</script>
+</html>

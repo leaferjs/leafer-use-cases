@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2D Motion Preview</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #edf3ee; color: #23382d; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 460px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #dbe8dc }
+  #stage { width: 460px; height: 224px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>2D Motion Preview</h1>
+  <div class="controls">
+    <button id="play">Play</button>
+    <button id="pause">Pause</button>
+    <label for="time">Time (ms)</label>
+    <input id="time" type="range" min="0" step="1" value="0">
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script>
+  const { Leafer: LeaferCanvas, Line, Path, Ellipse } = LeaferUI
+  const board = new LeaferCanvas({ view: document.querySelector('#stage'), type: 'design' })
+  const slider = document.querySelector('#time')
+  const status = document.querySelector('#status')
+
+  // Mock model script. Times are in milliseconds and positions use canvas coordinates.
+  const frames = JSON.parse(`[
+    {"ms":0,"x":48,"y":150},
+    {"ms":600,"x":180,"y":62},
+    {"ms":1800,"x":356,"y":150}
+  ]`)
+  if (frames.length < 2 || frames[0].ms !== 0 || frames.some((frame, i) =>
+    ![frame.ms, frame.x, frame.y].every(Number.isFinite)
+    || (i > 0 && frame.ms <= frames[i - 1].ms))) {
+    throw new Error('Invalid keyframes')
+  }
+  const duration = frames.at(-1).ms
+  slider.max = duration
+
+  board.add(new Line({ points: [32, 169, 420, 169], stroke: '#8aa793', strokeWidth: 2 }))
+  for (const { x, y } of frames) {
+    board.add(new Ellipse({ x: x - 4, y: y - 4, width: 8, height: 8, fill: '#8aa793' }))
+  }
+  const boat = new Path({ path: 'M -24 -6 L 24 -6 L 13 7 L -15 7 Z M -1 -9 L -1 -28 L 13 -9 Z',
+    fill: '#255947' })
+  board.add(boat)
+
+  // Keyframes set the poses. Interpolate linearly between adjacent poses.
+  function show(ms) {
+    const next = frames.findIndex(frame => frame.ms >= ms)
+    const a = frames[Math.max(0, next - 1)]
+    const b = frames[next]
+    const ratio = a === b ? 0 : (ms - a.ms) / (b.ms - a.ms)
+    boat.set({ x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio })
+    slider.value = Math.round(ms)
+    status.textContent = slider.value + ' ms · Paper boat position (' + boat.x.toFixed(1) + ', ' + boat.y.toFixed(1) + ')'
+  }
+
+  let animationId = 0
+  function pause() {
+    cancelAnimationFrame(animationId)
+    animationId = 0
+  }
+
+  document.querySelector('#pause').onclick = pause
+  document.querySelector('#play').onclick = () => {
+    if (animationId) return
+    const start = Number(slider.value) === duration ? 0 : Number(slider.value)
+    const startedAt = performance.now()
+    // Advance by elapsed time so the refresh rate does not determine duration.
+    function tick(now) {
+      const ms = Math.max(0, Math.min(duration, start + now - startedAt))
+      show(ms)
+      animationId = ms < duration ? requestAnimationFrame(tick) : 0
+    }
+    animationId = requestAnimationFrame(tick)
+  }
+  slider.oninput = () => {
+    pause()
+    show(Number(slider.value))
+  }
+  show(0)
+</script>
+</html>

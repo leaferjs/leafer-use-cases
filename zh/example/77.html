@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多模态研究画布怎么从 PDF 页内框选生成引用卡？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">隐藏标记</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const line = (points, stroke, extra = {}, parent = board) =>
+      add(new U.Line({ points, stroke, strokeWidth: 3, ...extra }), parent)
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
+
+  const paper=add(new U.Group({x:44,y:38,scaleX:1.22,scaleY:1.22}))
+  const surface=rect(0,0,320,236,P,{},paper)
+  label('报告 · 第 4 页',18,15,{},paper)
+  line([34,70,34,186,286,186],R,{hittable:false},paper)
+  for(const [x,y] of [[58,151],[91,132],[136,133],[183,110],[212,96],[220,82],[242,82],[259,92]])
+    dot(x,y,5,G,{hittable:false},paper)
+  const highlight=rect(0,0,1,1,'rgba(255,183,84,0.42)',{visible:false,hittable:false,stroke:'#bb740b'},paper)
+  const card=rect(463,88,165,134,P,{cornerRadius:10,cursor:'pointer'})
+  label('引用卡',477,103)
+  const text=label('尚未选区',477,146)
+  let start, citation
+  function point(e){
+    const {x,y}=paper.getInnerPoint({x:e.x,y:e.y})
+    return {x:clamp(x,0,320),y:clamp(y,0,236)}
+  }
+  surface.on(U.PointerEvent.DOWN,e=>start=point(e))
+  surface.on(U.DragEvent.END,e=>{
+    const end=point(e)
+    if(!start)return
+    // 归一化拖动方向，存入引用卡。
+    const box={x:Math.round(Math.min(start.x,end.x)),y:Math.round(Math.min(start.y,end.y)),
+      width:Math.round(Math.abs(start.x-end.x)),height:Math.round(Math.abs(start.y-end.y))}
+    start=null
+    if(box.width<6||box.height<6)return
+    citation={doc:'report-r3',page:4,box}
+    text.text='第 4 页\n'+box.x+','+box.y+' · '+box.width+'×'+box.height
+    highlight.set({...box,visible:true})
+  })
+  card.on(U.PointerEvent.TAP,()=>{if(citation)highlight.set({...citation.box,visible:true})})
+  $('b0').onclick=()=>highlight.visible=false
+</script>
+</html>

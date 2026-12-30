@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动态几何画板怎么拖动三角形顶点并实时算出内角？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">重置三角形</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库与图形编辑器 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new U.App({ view: $("stage"), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const A = "#ffb754"
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const path = (data, extra = {}, parent = board) =>
+      add(new U.Path({ path: data, ...extra }), parent)
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
+  const say = value => $("status").textContent = value
+
+  const initial=[[144,267],[509,267],[279,69]]
+  const triangle=path('',{fill:'#d5ebe7',stroke:G,strokeWidth:3,hittable:false})
+  const vertices=initial.map(([x,y])=>dot(x,y,11,A,{editable:'single',
+    editConfig:{rotateable:false,resizeable:false}}))
+  const marks=vertices.map((_,i)=>label('ABC'[i],0,0))
+  function redraw(){
+    vertices.forEach((v,i)=>{
+      v.set({x:clamp(v.x,35,600),y:clamp(v.y,40,307)})
+      marks[i].set({x:v.x+13,y:v.y-9})
+    })
+    triangle.path='M '+vertices.map(v=>[v.x,v.y].join(' ')).join(' L ')+' Z'
+    let area=0
+    const degrees=vertices.map((p,i)=>{
+      const q=vertices[(i+1)%3],r=vertices[(i+2)%3]
+      const ux=q.x-p.x,uy=q.y-p.y,vx=r.x-p.x,vy=r.y-p.y
+      const cross=Math.abs(ux*vy-uy*vx)
+      area=cross/2
+      return Math.atan2(cross,ux*vx+uy*vy)*180/Math.PI
+    })
+    // 共线时这一组三点不再形成三角形。
+    say(area<200?'三点近乎共线':
+      degrees.map((d,i)=>'ABC'[i]+' '+d.toFixed(1)+'°').join(' · '))
+  }
+  app.editor.on(U.EditorMoveEvent.MOVE,redraw)
+  $('b0').onclick=()=>{vertices.forEach((v,i)=>v.set({x:initial[i][0],y:initial[i][1]}));redraw()}
+  redraw()
+</script>
+</html>

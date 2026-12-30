@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>旋转路径插点</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; background: #eef2f6; color: #253853 }
+  main { overflow: auto }
+  #view { width: 680px; height: 420px; background: white }
+  button { padding: 8px 12px; margin: 10px 4px 0 0; cursor: pointer }
+</style>
+<p>点击蓝线插点，选中橙色节点后拖动。</p>
+<main><div id="view"></div></main>
+<button id="zoom">切换倍率</button>
+<button id="reset">重置路径</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库和编辑器，支持节点移动 -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const shape = new U.Group({ x: 120, y: 70, rotation: 30 })
+  app.tree.add(shape)
+  const line = new U.Line({ stroke: '#336cd4', strokeWidth: 12, strokeCap: 'round' })
+  shape.add(line)
+  let points, handle, inserted
+  function update() {
+    line.points = points.flatMap(p => [p.x, p.y])
+    document.querySelector('pre').textContent = shape.scaleX + '×  ' +
+      points.map(p => '(' + p.x.toFixed(2) + ', ' + p.y.toFixed(2) + ')').join('  ')
+  }
+  function reset() {
+    app.editor.cancel()
+    if (handle) handle.remove()
+    handle = null
+    points = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 240, y: 80 }]
+    update()
+  }
+  line.on('tap', e => {
+    if (handle) return
+    const p = shape.getInnerPoint({ x: e.x, y: e.y })
+    let best = { distance: Infinity }
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i]
+      const dx = b.x - a.x, dy = b.y - a.y
+      const length2 = dx * dx + dy * dy
+      if (!length2) continue
+      // 投影到有限线段，再比较到各段的距离。
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2))
+      const x = a.x + t * dx, y = a.y + t * dy
+      const distance = Math.hypot(p.x - x, p.y - y)
+      if (distance < best.distance) best = { i, x, y, distance }
+    }
+    if (points.some(q => Math.hypot(q.x - best.x, q.y - best.y) < 4)) return
+    inserted = { x: best.x, y: best.y }
+    points.splice(best.i, 0, inserted)
+    handle = new U.Ellipse({ x: inserted.x - 8, y: inserted.y - 8,
+      width: 16, height: 16, fill: '#ff893b', editable: true })
+    shape.add(handle)
+    update()
+  })
+  app.editor.on('editor.move', () => {
+    if (!handle) return
+    inserted.x = handle.x + 8
+    inserted.y = handle.y + 8
+    update()
+  })
+  document.querySelector('#zoom').onclick = () => {
+    app.editor.cancel()
+    const k = shape.scaleX === 1 ? 1.5 : 1
+    shape.set({ scaleX: k, scaleY: k })
+    update()
+  }
+  document.querySelector('#reset').onclick = reset
+  reset()
+</script>
+</html>
+

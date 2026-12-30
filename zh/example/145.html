@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>机柜扩容校验</title>
+<style>
+  body { font:16px sans-serif; margin:24px; color:#203453 }
+  #view { width:420px; height:400px; background:#edf2f7 }
+  button { margin:12px 6px 0 0; padding:8px 16px }
+</style>
+<p>选中蓝色设备，向上拖动顶边中点。底部固定在 U2。</p>
+<div id="view"></div>
+<button id="save">应用高度</button><button id="reset">撤销预览</button>
+<output></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库，含编辑与尺寸调整插件 -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { editSize: 'size', moveable: false, rotateable: false, skewable: false, flipable: false } })
+  const rack = new U.Group({ x: 80, y: 40 })
+  app.tree.add(rack)
+  const unit = 40
+  const bottom = 280
+  // 模拟库存，锁定设备仍然参与占位判断
+  const fixed = [{ id: 'SW', low: 6, high: 7 }]
+  let saved = 2
+  for (let i = 1; i <= 8; i++) {
+    const y = (8 - i) * unit
+    rack.add(new U.Rect({ y, width: 260, height: unit, fill: 'white', stroke: '#bdcad7' }))
+    rack.add(new U.Text({ x: -42, y: y + 10, text: 'U' + i, fontSize: 16 }))
+  }
+  for (const item of fixed) {
+    const slot = new U.Group({ y: (8 - item.high) * unit, locked: true })
+    rack.add(slot)
+    slot.add(new U.Rect({ width: 260, height: (item.high - item.low + 1) * unit, fill: '#34465e' }))
+    slot.add(new U.Text({ x: 14, y: 12, text: item.id + ' · 锁定', fill: 'white', fontSize: 16 }))
+  }
+  const device = new U.Rect({ y: bottom - saved * unit, width: 260, height: saved * unit,
+    editable: true, fill: '#2563eb', opacity: 0.75,
+    widthRange: { min: 260, max: 260 }, heightRange: { min: unit, max: bottom } })
+  rack.add(device)
+  const save = document.querySelector('#save')
+  function preview() {
+    const size = Math.round(device.height / unit)
+    const high = 2 + size - 1
+    const hit = fixed.find(item => item.low <= high && item.high >= 2)
+    device.fill = hit ? '#e33642' : '#2563eb'
+    save.disabled = !!hit
+    document.querySelector('output').textContent = 'U2–U' + high +
+      (hit ? ' · 冲突 ' + hit.id : ' · 已存 ' + saved + 'U')
+    return hit ? null : size
+  }
+  function restore() {
+    app.editor.cancel()
+    device.set({ x: 0, y: bottom - saved * unit, height: saved * unit })
+    preview()
+  }
+  app.editor.on('editor.scale', () => {
+    // 始终按下沿定位，只有提交时才把像素高度吸附到整 U
+    device.set({ x: 0, y: bottom - device.height })
+    preview()
+  })
+  save.onclick = () => {
+    const size = preview()
+    if (size !== null) { saved = size; restore() }
+  }
+  document.querySelector('#reset').onclick = restore
+  preview()
+</script>
+</html>

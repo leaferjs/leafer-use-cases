@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>精灵动画制作器如何从精灵表播放角色动作？用 LeaferJS Robot 切帧</title>
+<style>
+  body { margin: 5vh auto; width: 680px; background: #edf2f6; color: #18334a; font: 16px system-ui }
+  button, input { padding: 9px 14px; margin: 0 6px 12px 0; border: 0; border-radius: 8px; font: inherit }
+  button { background: #125665; color: white; cursor: pointer }
+  #stage { background: white; border-radius: 16px; overflow: hidden; height: 380px }
+  output { display: block; margin: 16px 0; font-variant-numeric: tabular-nums }
+</style>
+<button id="jump">循环跳跃</button><button id="stop">回到首帧</button>
+<div id="stage"></div>
+<output id="info"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 画布与图形 -->
+<script src="https://unpkg.com/@leafer-in/robot@2.3.6/dist/robot.min.js"></script> <!-- @leafer-in/robot 播放序列帧 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const { Leafer, Rect, Text, Box, Line } = LeaferUI
+  const board = new Leafer({ view: $('stage'), type: 'design' })
+  function label(text, x, y, fontSize = 18, fill = '#18334a') {
+    const node = new Text({ text, x, y, fontSize, fill, hittable: false })
+    board.add(node)
+    return node
+  }
+
+  const { Robot } = LeaferIN.robot
+  const sheet = document.createElement('canvas')
+  sheet.width = 576
+  sheet.height = 96
+  sheet.style.margin = '16px 52px'
+  document.body.append(sheet)
+  const ctx = sheet.getContext('2d')
+  // 每格使用同一条地面线。
+  ;[0, 22, 36, 32, 16, 0].forEach((rise, i) => {
+    ctx.save()
+    ctx.translate(i * 96, 0)
+    ctx.fillStyle = '#cad9df'
+    ctx.fillRect(14, 87, 68, 3)
+    ctx.translate(0, -rise)
+    ctx.fillStyle = '#13445c'
+    ctx.fillRect(32, 75, 10, 12)
+    ctx.fillRect(54, 75, 10, 12)
+    ctx.fillStyle = '#0a9688'
+    ctx.fillRect(24, 43, 48, 35)
+    ctx.fillStyle = '#fff5c0'
+    ctx.fillRect(34, 52, 8, 10)
+    ctx.fillRect(54, 52, 8, 10)
+    ctx.restore()
+  })
+  const actor = new Robot({
+    x: 244, y: 94, scale: 2, FPS: 6,
+    robot: { url: sheet.toDataURL(), size: 96, total: 6 },
+    actions: { still: 0, jump: [0,5] }, action: 'still'
+  })
+  board.add(actor)
+  $('jump').onclick = () => {
+    actor.action = 'jump'
+    say('循环跳跃')
+  }
+  $('stop').onclick = () => {
+    actor.action = 'still'
+    say('回到首帧')
+  }
+</script>
+</html>

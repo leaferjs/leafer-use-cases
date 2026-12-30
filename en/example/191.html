@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inline OCR review sample</title>
+<style>
+  body { margin:24px;background:#eef1f7;color:#253750;font:16px/1.5 system-ui,sans-serif }
+  main { max-width:560px;margin:auto }
+  .controls { display:flex;flex-wrap:wrap;gap:12px;margin:10px 0 }
+  button { font:inherit;padding:4px 8px }
+  .page { overflow:auto;background:#fff;border-radius:8px }
+  #stage { width:560px;height:284px }
+  output { display:block;margin-top:8px }
+  pre { white-space:pre-wrap;background:white;padding:8px }
+</style>
+<main>
+  <p>Click a blue text box to edit it. Click the blank paper area to confirm.</p>
+  <div class="controls">
+    <label><input type="checkbox" id="source"> Show sample source page</label>
+    <button type="button" id="export">Export review records</button>
+  </div>
+  <div class="page"><div id="stage" aria-label="Inline OCR review sample"></div></div>
+  <output id="status" aria-live="polite"></output>
+  <pre id="result" hidden></pre>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor opens the text editor over the fixed OCR box -->
+<script>
+  const { App, Text, Rect, Group, PointerEvent: InkPointer } = LeaferUI
+  const $=id=>document.getElementById(id)
+  const app=new App({
+    view:$('stage'),editor:{moveable:false,resizeable:false,rotateable:false,skewable:false,
+      multipleSelect:false}
+  })
+  const page=new Group({x:22,y:14})
+  const review=new Group()
+  app.tree.add(page)
+  page.add(new Rect({width:510,height:254,fill:'#fcf8e9'}))
+  page.add(new Text({x:28,y:21,text:'Material handoff',fontSize:26,fill:'#283953'}))
+  const lines=[
+    {id:'r1',box:[28,82,362,32],source:'Record number: AB-1086',raw:'Record number: AB-I086',confidence:.78},
+    {id:'r2',box:[28,133,362,32],source:'Recorded by: Robin Zhou',raw:'Recorded by: Robin Zhou',confidence:.92}
+  ]
+  const fieldByText=new Map()
+  const corrections=new Map()
+  for(const row of lines) {
+    const [x,y,width,height]=row.box
+    page.add(new Text({x:x+5,y:y+5,text:row.source,fontSize:16,fill:'#283953'}))
+    const bg=new Rect({x,y,width,height,fill:'#edf4ff',stroke:'#6689a9',hittable:false})
+    const text=new Text({
+      x:x+5,y:y+5,width:width-10,height:height-10,text:row.raw,
+      textWrap:'none',textOverflow:'…',fontSize:16,fill:'#283953',editable:'single'
+    })
+    review.add([bg,text])
+    fieldByText.set(text,{row,bg})
+    text.on(InkPointer.TAP,()=>app.editor.openInnerEditor(text,true))
+  }
+  page.add(review)
+
+  app.editor.on('innerEditor.close',event=>{
+    const node=event.editTarget
+    const entry=fieldByText.get(node)
+    if(!entry)return
+    const {row,bg}=entry
+    const corrected=node.text.trim().replace(/[\r\n]+/g,' ')
+    if(!corrected){
+      node.text=corrections.get(row.id)??row.raw
+      $('status').textContent='Enter a correction. The previous value was restored.'
+      return
+    }
+    if(corrected===row.raw) corrections.delete(row.id)
+    else corrections.set(row.id,corrected)
+    node.text=corrected
+    bg.stroke=corrections.has(row.id)?'#228372':'#6689a9'
+    $('status').textContent=`${row.id} · Current text: ${corrected}`
+  })
+  $('source').onchange=()=>{
+    app.editor.closeInnerEditor()
+    app.editor.cancel()
+    review.visible=!$('source').checked
+  }
+  $('export').onclick=()=>{
+    app.editor.closeInnerEditor()
+    // Keep the original OCR record and attach only the human correction.
+    $('result').textContent=JSON.stringify(lines.map(({id,box,raw,confidence})=>
+      ({id,box,raw,confidence,corrected:corrections.get(id)??null})),null,2)
+    $('result').hidden=false
+  }
+</script>
+</html>

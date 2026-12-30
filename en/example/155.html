@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>AGV lane review</title>
+<style>
+  body { margin:24px; color:#273957; font:16px sans-serif }
+  #view { width:680px; height:400px; background:#eef3f6 }
+  button { padding:8px 14px; margin:12px 6px 0 0 }
+</style>
+<p>Drag the red zone to check for overlap with the one-way lane.</p>
+<div id="view"></div>
+<button id="reverse">Reverse lane</button><button id="reset">Reset</button>
+<output></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core with arrowheads and canvas editing -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  // Mock orthogonal lane with an 18-pixel half-width.
+  const points = [[70, 90], [440, 90], [440, 310], [610, 310]]
+  const half = 18
+  const arrows = new U.Group()
+  app.tree.add(arrows)
+  const zone = new U.Rect({ x: 160, y: 202, width: 160, height: 104,
+    fill: '#dc314935', stroke: '#c52240', strokeWidth: 3, editable: true })
+  const title = new U.Text({ text: 'No entry', fontSize: 18, fill: '#a30e2c', hittable: false })
+  app.tree.add(zone)
+  app.tree.add(title)
+  for (const [text, x, y] of [['A', 34, 76], ['B', 630, 296]]) {
+    app.tree.add(new U.Text({ text, x, y, fontSize: 22, fill: '#1c304b' }))
+  }
+  let forward = true
+  function draw() {
+    arrows.removeAll()
+    arrows.add(new U.Line({ points: points.flat(), stroke: '#c8d9e7', strokeWidth: half * 2, strokeJoin: 'round' }))
+    for (let i = 1; i < points.length; i++) {
+      arrows.add(new U.Line({ points: [...points[i - 1], ...points[i]], stroke: '#1666ac',
+        strokeWidth: 4, endArrow: 'arrow' }))
+    }
+  }
+  function check() {
+    title.set({ x: zone.x + 14, y: zone.y + 14 })
+    // Check each expanded segment box, including boundary contact.
+    const hit = points.slice(1).some(([x, y], i) => {
+      const [a, b] = points[i]
+      return zone.x <= Math.max(x, a) + half && zone.x + zone.width >= Math.min(x, a) - half &&
+        zone.y <= Math.max(y, b) + half && zone.y + zone.height >= Math.min(y, b) - half
+    })
+    zone.fill = hit ? '#dc31498c' : '#dc314935'
+    document.querySelector('output').textContent = (forward ? 'A → B' : 'B → A') +
+      (hit ? ' · Lane overlap. Review required.' : ' · No overlap')
+  }
+  app.editor.on('editor.move', check)
+  document.querySelector('#reverse').onclick = () => {
+    points.reverse()
+    forward = !forward
+    draw()
+    check()
+  }
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    zone.set({ x: 160, y: 202 })
+    if (!forward) points.reverse()
+    forward = true
+    draw()
+    check()
+  }
+  draw()
+  check()
+</script>
+</html>

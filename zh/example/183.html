@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分拣分叉和合流点</title>
+<style>
+  body { margin: 24px; background: #edf2f5; color: #253d50; font: 16px/1.5 system-ui,sans-serif }
+  main { max-width: 680px; margin: auto }
+  select { font: inherit; padding: 4px; margin-bottom: 10px }
+  .board { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 680px; height: 310px; touch-action: none }
+  output { display: block; margin-top: 10px }
+</style>
+<main>
+  <label for="item">追踪样本</label>
+  <select id="item"><option value="A">A-17</option><option value="B">B-36</option><option value="U">U-09</option></select>
+  <div class="board"><div id="stage" aria-label="分拣分叉和合流点"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 提供工位拖动、ID 查找和箭头 -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script>
+<!-- @leafer-in/linker 绑定各输送带的起终端口 -->
+<script>
+  const { App, Box, Text } = LeaferUI
+  const { Linker } = LeaferIN.linker
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'), editor: { multipleSelect: false, boxSelect: false,
+      resizeable: false, rotateable: false, skewable: false }
+  })
+  app.tree.cacheId = true
+  const stations = [
+    ['in', '进料', 15, 128], ['split', '分拣点', 145, 128],
+    ['a', '上支线', 290, 52], ['b', '下支线', 290, 204],
+    ['merge', '合流点', 433, 128], ['out', '出料', 563, 128]
+  ]
+  for (const [id, text, x, y] of stations) app.tree.add(new Box({
+    id,x,y,width:101,height:52,fill:'#e8f2fa',stroke:'#a1b4c8',cornerRadius:7,editable:'single',
+    hitChildren:false,children:[new Text({ width:101,y:16,text,textAlign:'center',fontSize:14,fill:'#253d50' })]
+  }))
+  const belts = [
+    ['feed','in','split'], ['split-a','split','a',.27,.5], ['split-b','split','b',.73,.5],
+    ['a-merge','a','merge',.5,.27], ['b-merge','b','merge',.5,.73], ['exit','merge','out']
+  ]
+  const right = (id,y) => ({ id, point:{x:1,y,type:'percent'}, direction:'right' })
+  const left = (id,y) => ({ id, point:{x:0,y,type:'percent'}, direction:'left' })
+  const edges = new Map()
+  for (const [id,from,to,y1=.5,y2=.5] of belts) {
+    const edge = new Linker({
+      id,startPoint:right(from,y1),endPoint:left(to,y2),lineType:'polyline',
+      stroke:'#9dabb7',strokeWidth:3,endArrow:'angle',hittable:false,zIndex:-1
+    })
+    edges.set(id,edge)
+    app.tree.add(edge)
+  }
+
+  // 按模拟记录提供有序输送带 ID，未知件只确认已进入分拣点。
+  const routes = {
+    A: ['feed','split-a','a-merge','exit'],
+    B: ['feed','split-b','b-merge','exit'],
+    U: ['feed']
+  }
+  function show() {
+    const item = $('item').value
+    const selected = new Set(routes[item])
+    for (const [id,edge] of edges) {
+      const active = selected.has(id)
+      edge.set({ stroke:active?'#137867':'#9dabb7',strokeWidth:active?5:3 })
+    }
+    $('status').textContent = {
+      A:'A-17 · 进料 → 分拣点 → 上支线 → 合流点 → 出料',B:'B-36 · 进料 → 分拣点 → 下支线 → 合流点 → 出料',U:'U-09 · 已进入分拣点，尚无支线确认。'
+    }[item]
+  }
+  $('item').onchange = show
+  show()
+</script>
+</html>

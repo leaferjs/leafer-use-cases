@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approval rejection path builder</title>
+<style>
+  body { margin: 24px; background: #eef2f7; color: #25394d; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 690px; margin: auto }
+  .board { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 690px; height: 286px; touch-action: none }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 }
+  button, select { font: inherit; color: inherit; padding: 5px 9px; background: white;
+    border: 1px solid #8193a4; border-radius: 5px }
+  output { display: block; margin-top: 8px }
+</style>
+<main>
+  <p>Select Manager review or Finance review. Solid blue shows approval. Dashed orange shows rejection.</p>
+  <div class="board"><div id="stage" aria-label="Approval rejection path builder"></div></div>
+  <div class="controls">
+    <label for="target">Return on rejection</label><select id="target" disabled></select>
+    <button id="try" type="button" disabled>Try rejection</button>
+  </div>
+  <output id="status" aria-live="polite">Select an approval step that allows a rejection rule.</output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor supplies the graphics editor, ID lookup, and arrows -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script>
+<!-- @leafer-in/linker binds approval and rejection lines by step ID -->
+<script>
+  const { App, Box, Text } = LeaferUI
+  const { Linker } = LeaferIN.linker
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'), editor: { multipleSelect: false, boxSelect: false,
+      resizeable: false, rotateable: false, skewable: false }
+  })
+  app.tree.cacheId = true
+  const steps = [
+    { id: 'request', label: 'Request correction', allowed: [] },
+    { id: 'manager', label: 'Manager review', allowed: ['request'] },
+    { id: 'finance', label: 'Finance review', allowed: ['request', 'manager'] },
+    { id: 'done', label: 'Complete', allowed: [] }
+  ]
+  const nodes = new Map()
+  const returnTargets = new Map([['manager', 'request']])
+  const returns = new Map()
+  let active = null
+
+  steps.forEach((step, index) => {
+    const node = new Box({
+      id: step.id, x: 18 + index * 169, y: 85, width: 142, height: 70,
+      fill: '#e9f1fa', stroke: '#a2b6ca', cornerRadius: 8, strokeWidth: 2,
+      editable: 'single', hitChildren: false,
+      children: [new Text({ x: 6, y: 24, width: 130, text: step.label,
+        fontSize: 15, textAlign: 'center', fill: '#25394d' })]
+    })
+    nodes.set(step.id, node)
+    app.tree.add(node)
+  })
+
+  function link(from, to, reject) {
+    const start = reject ? 'bottom' : 'right'
+    const end = reject ? 'bottom' : 'left'
+    const line = new Linker({
+      startPoint: { id: from, point: start, direction: start },
+      endPoint: { id: to, point: end, direction: end },
+      lineType: reject ? 'curve' : 'straight',
+      stroke: reject ? '#ad512d' : '#53789e', dashPattern: reject ? [7, 5] : [],
+      strokeWidth: 2.5, endArrow: 'angle', zIndex: -1, hittable: false
+    })
+    app.tree.add(line)
+    return line
+  }
+  steps.slice(1).forEach((step, index) => link(steps[index].id, step.id, false))
+
+  function syncReturn(from, to) {
+    if (returns.has(from)) returns.get(from).destroy()
+    returns.delete(from)
+    if (to) returns.set(from, link(from, to, true))
+  }
+  function findTarget(source) {
+    const id = returnTargets.get(source.id)
+    return source.allowed.includes(id) ? steps.find(step => step.id === id) : undefined
+  }
+  function select() {
+    active = steps.find(step => step.id === app.editor.element?.id)
+    const options = active?.allowed ?? []
+    $('target').replaceChildren(new Option('Unconfigured', ''))
+    for (const id of options) $('target').add(new Option(steps.find(step => step.id === id).label, id))
+    $('target').disabled = !options.length
+    $('target').value = active && findTarget(active)?.id || ''
+    $('try').disabled = !options.length
+    for (const node of nodes.values()) node.stroke = '#a2b6ca'
+    $('status').textContent = options.length ? 'Choose a destination and try a rejection.' : 'Select an approval step that allows a rejection rule.'
+  }
+  app.editor.on('editor.select', select)
+  $('target').onchange = () => {
+    const targetId = $('target').value
+    if (!active || (targetId && !active.allowed.includes(targetId))) return
+    // The rule stores step IDs so moving a node cannot change the destination.
+    if (targetId) returnTargets.set(active.id, targetId)
+    else returnTargets.delete(active.id)
+    syncReturn(active.id, targetId)
+    select()
+  }
+  $('try').onclick = () => {
+    if (!active) return
+    const destination = findTarget(active)
+    if (!destination) {
+      $('status').textContent = 'No valid return step is configured. The trial stays at the current review.'
+      return
+    }
+    nodes.get(destination.id).stroke = '#ad512d'
+    $('status').textContent = `${active.label} rejected → ${destination.label}`
+  }
+  for (const [from, to] of returnTargets) syncReturn(from, to)
+  select()
+</script>
+</html>

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三线路共用换乘站</title>
+<style>
+  body { margin:24px;background:#edf1f6;color:#273955;font:16px/1.5 system-ui,sans-serif }
+  main { max-width:670px;margin:auto }
+  select { font:inherit;padding:4px;margin-bottom:10px }
+  .map { overflow:auto;background:#fff;border-radius:8px }
+  #stage { width:670px;height:338px;touch-action:none }
+  output { display:block;margin:8px 0 }
+</style>
+<main>
+  <label for="line">显示线路</label>
+  <select id="line"><option value="all">全部线路</option><option>L1</option><option>L2</option><option>L3</option></select>
+  <div class="map"><div id="stage" aria-label="三线路共用换乘站"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 提供站点移动和按 ID 查找 -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script>
+<!-- @leafer-in/linker 让各线路端点绑定到同一站点 -->
+<script>
+  const { App, Ellipse, Text } = LeaferUI
+  const { Linker } = LeaferIN.linker
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view:$('stage'),editor:{multipleSelect:false,boxSelect:false,resizeable:false,rotateable:false,skewable:false}
+  })
+  app.tree.cacheId=true
+  const stops=[
+    ['west','河湾',86,164],['east','东苑',570,164],
+    ['north','图书馆',329,50],['south','河湾',329,278],
+    ['hub','市民广场',329,164],['nw','西街',168,65],['se','滨港',492,263]
+  ]
+  const lines=[
+    {id:'L1',color:'#c05268',stops:['west','hub','east']},
+    {id:'L2',color:'#247f8e',stops:['north','hub','south']},
+    {id:'L3',color:'#b37829',stops:['nw','hub','se']}
+  ]
+  const stationViews=new Map()
+  const edgeViews=[]
+  for(const [id,name,x,y] of stops) {
+    const members=lines.filter(line=>line.stops.includes(id)).map(line=>line.id)
+    const size=members.length>1?29:15
+    const node=new Ellipse({
+      id,x,y,width:size,height:size,around:'center',fill:'#fff',
+      stroke:'#334558',strokeWidth:members.length>1?4:2,editable:'single'
+    })
+    const label=new Text({text:name,fontSize:14,fill:'#273955',hittable:false})
+    app.tree.add([node,label])
+    stationViews.set(id,{node,label,members,name})
+  }
+  // 每条线路按站点 ID 建立相邻边，换乘站只创建一个站点图元。
+  for(const line of lines) for(let i=1;i<line.stops.length;i++) {
+    const edge=new Linker({
+      startPoint:{id:line.stops[i-1],point:'center'},
+      endPoint:{id:line.stops[i],point:'center'},
+      lineType:'straight',stroke:line.color,strokeWidth:6,zIndex:-1,hittable:false
+    })
+    app.tree.add(edge)
+    edgeViews.push({id:line.id,edge})
+  }
+  function sync() {
+    const selected=$('line').value
+    for(const {id,edge} of edgeViews) edge.visible=selected==='all'||selected===id
+    for(const {node,label,members} of stationViews.values()) {
+      node.visible=label.visible=selected==='all'||members.includes(selected)
+      label.set({x:node.x+14,y:node.y+(members.length>1?-34:9)})
+    }
+    const hub=stationViews.get('hub')
+    $('status').textContent=`${hub.name}共用线路：${hub.members.join('、')}。拖动换乘环可检查连接。`
+  }
+  $('line').onchange=()=>{app.editor.cancel();sync()}
+  app.editor.on('editor.move',sync)
+  sync()
+</script>
+</html>

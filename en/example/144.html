@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Avatar motion preview</title>
+<style>
+  body { font:16px sans-serif; margin:24px; background:#eff4fa }
+  #view { width:400px; height:320px; margin-bottom:14px }
+  input { width:280px; vertical-align:middle }
+  button { margin:10px 4px 0 0; padding:8px 12px }
+</style>
+<div id="view"></div>
+<input id="time" type="range" min="0" max="6000" step="1" value="0" aria-label="Timeline">
+<output id="stamp"></output><br>
+<button id="play">Play</button><button id="pause">Pause</button>
+<button id="blink">Check blink</button><button id="both">Check overlap</button>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui draws the avatar -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- Animate samples motion in seconds -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 400, height: 320, fill: '#cbdcef' })
+  const ink = '#192743'
+  board.add(new U.Rect({ x: 86, y: 232, width: 228, height: 150, cornerRadius: 72, fill: '#4065cf' }))
+  const head = new U.Group({ x: 200, y: 144 })
+  board.add(head)
+  head.add(new U.Rect({ x: -96, y: -108, width: 192, height: 212, cornerRadius: 82, fill: ink }))
+  head.add(new U.Rect({ x: -80, y: -62, width: 160, height: 152, cornerRadius: 66, fill: '#ffcb98' }))
+  // Scale both eyes around their horizontal centerline.
+  const eyes = new U.Group({ y: 4 })
+  head.add(eyes)
+  for (const x of [-40, 24]) {
+    eyes.add(new U.Rect({ x, y: -12, width: 16, height: 24, cornerRadius: 8, fill: ink }))
+  }
+  head.add(new U.Rect({ x: -16, y: 46, width: 32, height: 9, cornerRadius: 5, fill: '#a13b3c' }))
+
+  const $ = id => document.getElementById(id)
+  const Animate = LeaferIN.animate.Animate
+  const blink = new Animate(eyes, { scaleY: 0.1 }, { duration: 0.1, easing: 'linear', autoplay: false })
+  const nod = new Animate(head, { y: 162, scaleY: 0.93 }, { duration: 0.4, easing: 'ease-in-out', autoplay: false })
+
+  // Sample symmetrically around each peak and return to rest outside the window.
+  function sample(ms) {
+    $('time').value = ms
+    $('stamp').textContent = (ms / 1000).toFixed(3) + ' s'
+    blink.seek(Math.max(0, 100 - Math.abs(ms % 2000 - 1000)) / 1000)
+    nod.seek(Math.max(0, 400 - Math.abs(ms % 3000 - 2000)) / 1000)
+  }
+  let frame = 0
+  function pause() { cancelAnimationFrame(frame) }
+  function jump(ms) { pause(); sample(ms) }
+  $('time').oninput = e => jump(+e.target.value)
+  $('blink').onclick = () => jump(1000)
+  $('both').onclick = () => jump(5000)
+  $('pause').onclick = pause
+  $('play').onclick = () => {
+    pause()
+    const start = performance.now() - Number($('time').value)
+    function tick() {
+      sample(Math.floor(performance.now() - start) % 6000)
+      frame = requestAnimationFrame(tick)
+    }
+    tick()
+  }
+  sample(0)
+</script>
+</html>

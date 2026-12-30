@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Localized poster layout</title>
+<style>
+  body { margin: 24px; background: #eef2eb; color: #213e37; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 700px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 9px 0; align-items: center }
+  select { font: inherit; padding: 4px 8px; color: inherit }
+  .preview { overflow: auto; border-radius: 6px; background: #e3ebe4 }
+  #stage { width: 700px; height: 380px }
+  output { display: block; margin-top: 8px }
+</style>
+<main>
+  <p>Switch the copy language and poster width, or double-click the headline to edit it.</p>
+  <div class="controls">
+    <label for="locale">Copy language</label>
+    <select id="locale"><option value="zh">中文</option><option value="de">Deutsch</option></select>
+    <label for="size">Poster width</label>
+    <select id="size"><option value="680">680 px wide</option><option value="420">420 px narrow</option></select>
+  </div>
+  <div class="preview"><div id="stage" aria-label="Localized poster layout"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor bundles Text layout, the graphics editor, and in-place text editing -->
+<script>
+  const { App, Frame, Group, Rect, Ellipse, Text } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'),
+    editor: { moveable: false, resizeable: false, rotateable: false, skewable: false }
+  })
+  const copy = {
+    zh: '周末工艺课',
+    de: 'Ein Wochenende zum Nachdenken, Entdecken und Selbermachen'
+  }
+  let editingLocale = 'zh'
+  const inset = 32
+  const gap = 24
+  const imageW = 224
+  const imageH = 120
+  const poster = new Frame({ x: 10, y: 10, height: 356, fill: '#fcf6e9' })
+  const eyebrow = new Text({ x: inset, y: 31, fontSize: 16, fill: '#46695f' })
+  const headline = new Text({
+    x: inset, y: 76, fontFamily: 'Arial, sans-serif', fontWeight: 'bold',
+    fontSize: 32, lineHeight: 38, textWrap: 'normal', fill: '#213e37', editable: 'single'
+  })
+  const art = new Group({ hittable: false })
+  // Geometric artwork stands in for a fixed-size image.
+  art.add([
+    new Rect({ width: imageW, height: imageH, fill: '#a2c8b6' }),
+    new Ellipse({ x: 18, y: 20, width: 64, height: 64, fill: '#e5ad72' }),
+    new Rect({ x: 102, y: 31, width: 84, height: 64, cornerRadius: 12, fill: '#556d56' }),
+    new Rect({ x: 15, y: 94, width: 194, height: 8, fill: '#edf0d5' })
+  ])
+  poster.add([eyebrow, art, headline])
+  app.tree.add(poster)
+
+  function reflow() {
+    const locale = $('locale').value
+    const width = Number($('size').value)
+    const usable = width - 2 * inset
+    const column = usable - imageW - gap
+    poster.width = width
+    eyebrow.text = locale === 'zh' ? '周末工作室 · 10:30' : 'Wochenendatelier · 10:30'
+    headline.set({ text: copy[locale], width: Math.max(1, column) })
+    let bounds = headline.getBounds('content', 'inner')
+    // Try two columns first. Stack the image below if the headline exceeds its budget.
+    const beside = column >= 180 && bounds.height <= 96 && bounds.width <= column
+    if (!beside) {
+      headline.width = usable
+      bounds = headline.getBounds('content', 'inner')
+    }
+    const titleBottom = headline.y + bounds.y + bounds.height
+    art.set({ x: beside ? width - inset - imageW : inset,
+      y: beside ? headline.y : titleBottom + gap })
+    const fits = bounds.width <= headline.width &&
+      Math.max(titleBottom, art.y + imageH) <= poster.height - inset
+    art.visible = fits
+    $('status').textContent = fits
+      ? `${beside ? 'Side by side' : 'Stacked'} · Headline is ${bounds.height.toFixed(0)} px tall`
+      : 'The headline and image exceed the safe area. Image hidden. Review the copy or use another layout.'
+  }
+
+  app.editor.on('innerEditor.open', event => {
+    if (event.editTarget === headline) editingLocale = $('locale').value
+  })
+  app.editor.on('innerEditor.close', event => {
+    if (event.editTarget !== headline) return
+    copy[editingLocale] = headline.text.trim() || copy[editingLocale]
+    reflow()
+  })
+  $('locale').onchange = () => { app.editor.closeInnerEditor(); reflow() }
+  $('size').onchange = () => { app.editor.closeInnerEditor(); reflow() }
+  reflow()
+</script>
+</html>

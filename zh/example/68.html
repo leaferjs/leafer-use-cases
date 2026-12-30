@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在线教学白板怎么把手画线条修整成直线和圆？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">载入手画圆</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const G = "#138579"
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const path = (data, extra = {}, parent = board) =>
+      add(new U.Path({ path: data, ...extra }), parent)
+  const line = (points, stroke, extra = {}, parent = board) =>
+      add(new U.Line({ points, stroke, strokeWidth: 3, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const stage=$('stage')
+  const ink=path('',{stroke:'#7790a7',strokeWidth:3})
+  let points=[], pointer=null, fitted
+  function draw(){ ink.path=points.length?'M '+points.map(p=>p.join(' ')).join(' L '):'' }
+  function fit(){
+    if(fitted) fitted.remove()
+    ink.opacity=1
+    say('保留原笔迹')
+    if(points.length<6) return
+    const [[x,y],[u,v]]=[points[0],points.at(-1)]
+    const end=Math.hypot(u-x,v-y)
+    const error=Math.max(...points.map(([a,b])=>Math.abs((u-x)*(b-y)-(v-y)*(a-x))/end))
+    if(end>40&&error<9) fitted=line([x,y,u,v],G)
+    else {
+      // 闭合、形状比例和半径误差都要通过。
+      const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+      const left=Math.min(...xs),top=Math.min(...ys)
+      const w=Math.max(...xs)-left,h=Math.max(...ys)-top
+      const cx=left+w/2,cy=top+h/2,r=(w+h)/4
+      if(r>24&&end<r*0.45&&Math.abs(w-h)<r*0.4&&
+        Math.max(...points.map(([a,b])=>Math.abs(Math.hypot(a-cx,b-cy)-r)))<r*0.22)
+        fitted=dot(cx,cy,r,undefined,{stroke:G,strokeWidth:3})
+      else {fitted=null;return}
+    }
+    ink.opacity=0.35
+    say('已显示建议形状')
+  }
+  function point(e){const b=stage.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
+  stage.onpointerdown=e=>{
+    if(e.button!==0||pointer!==null)return
+    pointer=e.pointerId;stage.setPointerCapture(pointer)
+    points=[point(e)];draw()
+  }
+  stage.onpointermove=e=>{if(e.pointerId===pointer){points.push(point(e));draw()}}
+  stage.onpointerup=e=>{if(e.pointerId===pointer){pointer=null;points.push(point(e));draw();fit()}}
+  stage.onlostpointercapture=e=>{if(e.pointerId===pointer)pointer=null}
+  $('b0').onclick=()=>{
+    points=Array.from({length:41},(_,i)=>{
+      const a=i*0.153,r=98+3*Math.sin(i*0.8)
+      return [330+r*Math.cos(a),177+r*Math.sin(a)]
+    })
+    draw();fit()
+  }
+</script>
+</html>

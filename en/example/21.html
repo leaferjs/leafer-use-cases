@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expense approval flow</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eef2f6; color: #172b3d; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 676px; margin: auto }
+  h1 { font-size: 24px; margin: 0 0 10px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px }
+  button, input, textarea, select { font: inherit }
+  button { color: inherit; background: #fff; border: 1px solid #8298a7; border-radius: 6px; padding: 5px 10px; cursor: pointer }
+  .preview { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 676px; height: 270px }
+  textarea { width: 100%; min-height: 130px; padding: 8px; resize: vertical; font: 13px/1.45 monospace }
+  textarea:focus { outline-color: #276190 }
+</style>
+<main>
+  <h1>Expense approval flow</h1>
+  <div class="controls">
+    <label for="graph">Mock parser output (JSON)</label>
+    <textarea id="graph" spellcheck="false"></textarea>
+    <button id="apply">Build flowchart</button>
+    <button id="invalid">Load a dangling edge</button>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script>
+  const { Leafer: LeaferCanvas, Group, Rect, Text, Path } = LeaferUI
+  const board = new LeaferCanvas({ view: document.querySelector('#stage') })
+  const input = document.querySelector('#graph')
+  const status = document.querySelector('#status')
+  const sample = {
+    nodes: [
+      { id: 'submit', label: 'Submit claim', stage: 0, row: 0 },
+      { id: 'check', label: 'Receipts complete?', stage: 1, row: 0 },
+      { id: 'approve', label: 'Send for approval', stage: 2, row: 0 },
+      { id: 'return', label: 'Request receipts', stage: 2, row: 1 }
+    ],
+    edges: [
+      { from: 'submit', to: 'check' },
+      { from: 'check', to: 'approve', label: 'Yes' },
+      { from: 'check', to: 'return', label: 'No' }
+    ]
+  }
+
+  function validate(data) {
+    const nodes = new Map()
+    const occupied = new Set()
+    if (!Array.isArray(data?.nodes) || !Array.isArray(data.edges) ||
+        !data.nodes.length || data.nodes.length > 6 || data.edges.length > 8) {
+      throw new Error('A node or stage violates the demo constraints')
+    }
+    for (const node of data.nodes) {
+      const slot = JSON.stringify([node?.stage, node?.row])
+      if (typeof node?.id !== 'string' || !node.id || typeof node.label !== 'string' ||
+          !node.label.trim() || node.label.length > 22 || nodes.has(node.id) ||
+          ![0, 1, 2].includes(node.stage) || ![0, 1].includes(node.row) || occupied.has(slot)) {
+        throw new Error('A node or stage violates the demo constraints')
+      }
+      nodes.set(node.id, node)
+      occupied.add(slot)
+    }
+    const seen = new Set()
+    for (const edge of data.edges) {
+      const from = nodes.get(edge?.from)
+      const to = nodes.get(edge?.to)
+      if (!from || !to) throw new Error('An edge references a missing node')
+      const key = JSON.stringify([edge.from, edge.to])
+      if (to.stage !== from.stage + 1 || seen.has(key) ||
+          (edge.label !== undefined && (typeof edge.label !== 'string' || edge.label.length > 12))) {
+        throw new Error('Edges must go to the next column and labels must be at most 12 characters')
+      }
+      seen.add(key)
+    }
+    return nodes
+  }
+
+  function position(node) {
+    return { x: 18 + node.stage * 221, y: 38 + node.row * 112 }
+  }
+
+  function draw(data) {
+    // Validate the whole document before replacing the previous diagram.
+    const nodes = validate(data)
+    const next = new Group()
+    // Allow up to two rows per stage and draw edges to the next stage.
+    for (const { from, to, label } of data.edges) {
+      const start = position(nodes.get(from))
+      const end = position(nodes.get(to))
+      const x = start.x + 186
+      const y = start.y + 27
+      const endY = end.y + 27
+      const turn = x + 18
+      next.add(new Path({ path: ['M', x, y, 'H', turn, 'V', endY, 'H', end.x,
+        'M', end.x - 7, endY - 5, 'L', end.x, endY, 'L', end.x - 7, endY + 5].join(' '),
+        stroke: '#517389', strokeWidth: 2 }))
+      if (label) next.add(new Text({ x: turn - 2, y: endY - 19, text: label, fill: '#254c62', fontSize: 12 }))
+    }
+    for (const node of nodes.values()) {
+      const { x, y } = position(node)
+      next.add(new Rect({ x, y, width: 186, height: 54, cornerRadius: 8,
+        fill: node.stage === 1 ? '#ffedbc' : '#def1ee' }))
+      next.add(new Text({ x: x + 8, y, width: 170, height: 54, text: node.label,
+        textAlign: 'center', verticalAlign: 'middle', textOverflow: 'ellipsis', fontSize: 15, fill: '#183a4b' }))
+    }
+    board.clear()
+    board.add(next)
+    status.textContent = data.nodes.length + ' / ' + data.edges.length + ' nodes / edges'
+  }
+
+  function apply() {
+    try {
+      draw(JSON.parse(input.value))
+    } catch (error) {
+      status.textContent = error instanceof SyntaxError ? 'Invalid JSON' : error.message
+    }
+  }
+
+  document.querySelector('#apply').onclick = apply
+  document.querySelector('#invalid').onclick = () => {
+    const broken = structuredClone(sample)
+    broken.edges[1].to = 'missing'
+    input.value = JSON.stringify(broken, null, 2)
+  }
+  input.value = JSON.stringify(sample, null, 2)
+  apply()
+</script>
+</html>

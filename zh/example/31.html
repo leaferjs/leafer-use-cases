@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>画布智能助手怎么按元素 ID 局部改稿？用 LeaferJS 保留手动排版</title>
+<style>
+  body { margin: 5vh auto; width: 680px; background: #edf2f6; color: #18334a; font: 16px system-ui }
+  button, input { padding: 9px 14px; margin: 0 6px 12px 0; border: 0; border-radius: 8px; font: inherit }
+  button { background: #125665; color: white; cursor: pointer }
+  #stage { background: white; border-radius: 16px; overflow: hidden; height: 380px }
+  output { display: block; margin: 16px 0; font-variant-numeric: tabular-nums }
+</style>
+<button id="apply">应用改期</button>
+<button id="bad">测试失效 ID</button>
+<button id="undo">撤销改字</button>
+<div id="stage"></div>
+<output id="info"></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 含图形编辑器 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const { App, Rect, Text, Box, Line } = LeaferUI
+  const app = new App({ view: $('stage'), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function label(text, x, y, fontSize = 18, fill = '#18334a') {
+    const node = new Text({ text, x, y, fontSize, fill, hittable: false })
+    board.add(node)
+    return node
+  }
+
+  const title = label('周六', 65, 85, 56)
+  title.set({ id: 'headline', hittable: true, editable: true })
+  label('原定日期 · 周六', 65, 290).id = 'note'
+  const allowed = new Map([[title.id, title]])
+  const history = []
+
+  function patch({ id, text }) {
+    const node = allowed.get(id)
+    if (!node) return say('目标已失效')
+    if (typeof text !== 'string' || !text.trim() || text.length > 24) return
+    // 仅记录发生变化的字段。
+    if (node.text === text) return
+    history.push({ node, old: node.text })
+    node.text = text
+    say(id + ' → ' + text)
+  }
+  $('apply').onclick = () => patch({ id: 'headline', text: '周日' })
+  $('bad').onclick = () => patch({ id: 'gone', text: '?' })
+  $('undo').onclick = () => {
+    const item = history.pop()
+    if (item) say(item.node.text = item.old)
+  }
+</script>
+</html>

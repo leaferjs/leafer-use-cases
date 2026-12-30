@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book Club Poster · JSON Layers</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #f0eee8; color: #21332d;
+    font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 900px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 0 0 14px }
+  .workspace { display: flex; flex-wrap: wrap; gap: 20px; align-items: start }
+  .preview { flex: 0 1 352px; min-width: 0; overflow: auto;
+    background: #e1e3db; border-radius: 12px }
+  #stage { width: 352px; height: 432px }
+  .data { flex: 1 1 320px; min-width: 0 }
+  label { display: block; margin: 0 0 6px; font-weight: 600 }
+  textarea { display: block; width: 100%; padding: 10px; border: 1px solid #adb9ad;
+    border-radius: 8px; background: #fff; color: inherit; font: 13px/1.45 monospace }
+  button { margin: 12px 4px 8px 0; padding: 8px 12px; border: 0; border-radius: 6px;
+    background: #25463b; color: #fff; font: inherit; cursor: pointer }
+  button:disabled { opacity: .5; cursor: default }
+  #status { min-height: 1.5em; overflow-wrap: anywhere }
+</style>
+<main>
+  <h1>Book Club Poster</h1>
+  <p>Drag the headline on the poster or edit and reapply the sample model JSON.</p>
+  <div class="workspace">
+    <div class="preview"><div id="stage" aria-label="Poster preview"></div></div>
+    <div class="data">
+      <label for="input">Sample model JSON</label>
+      <textarea id="input" rows="12" spellcheck="false"></textarea>
+      <button id="apply" disabled>Apply JSON</button>
+      <button id="inspect" disabled>Read layers</button>
+      <p id="status" role="status"></p>
+      <label for="output">Current scene JSON</label>
+      <textarea id="output" rows="7" readonly></textarea>
+    </div>
+  </div>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the scene tree, JSON, and dragging -->
+<script>
+  const input = document.querySelector('#input')
+  const output = document.querySelector('#output')
+  const statusLine = document.querySelector('#status')
+  const applyButton = document.querySelector('#apply')
+  const inspectButton = document.querySelector('#inspect')
+
+  // Mock model response. Layers are listed back to front, relative to the poster’s top-left corner.
+  input.value = `[
+  {"id":"disc","kind":"ellipse","x":125,"y":126,"width":150,"height":150,"fill":"#f2bf62"},
+  {"id":"cover","kind":"rect","x":36,"y":194,"width":248,"height":116,"fill":"#427960"},
+  {"id":"eyebrow","kind":"text","x":32,"y":42,"text":"NEIGHBORHOOD BOOK CLUB","fontSize":16,"fill":"#e4eaba"},
+  {"id":"title","kind":"text","x":32,"y":72,"text":"Weekend Reads","fontSize":34,"fill":"#ffffff"},
+  {"id":"date","kind":"text","x":32,"y":344,"text":"Sat 3 p.m.  ·  Community Reading Room","fontSize":15,"fill":"#e4eaba"}
+]`
+
+  function requireValue(condition, message) {
+    if (!condition) throw new Error(message)
+  }
+
+  function inRange(value, min, max) {
+    return Number.isFinite(value) && value >= min && value <= max
+  }
+
+  function importLayers(raw) {
+    requireValue(raw.length <= 12000, 'JSON exceeds 12,000 characters')
+    let layers
+    try {
+      layers = JSON.parse(raw)
+    } catch {
+      throw new Error('Invalid JSON. Check the quotes, commas, and brackets.')
+    }
+    requireValue(Array.isArray(layers) && layers.length >= 1 && layers.length <= 20,
+      'Enter an array containing 1 to 20 layers')
+    const ids = new Set()
+
+    return layers.map((layer, index) => {
+      const label = `Layer ${index + 1}`
+      requireValue(layer && typeof layer === 'object' && !Array.isArray(layer),
+        `${label} must be an object`)
+      const { id, kind, x, y, fill } = layer
+      requireValue(typeof id === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(id)
+        && !ids.has(id), `${label} needs a unique, valid ID`)
+      ids.add(id)
+      requireValue(inRange(x, -640, 640) && inRange(y, -640, 640),
+        `${label} needs numeric coordinates between -640 and 640`)
+      requireValue(typeof fill === 'string' && /^#[0-9a-f]{6}$/i.test(fill),
+        `${label} needs a six-digit hexadecimal color`)
+
+      // Build LeaferJS properties field by field. The application decides what can be dragged.
+      const common = { id, x, y, fill, draggable: id === 'title' && kind === 'text' }
+      if (kind === 'text') {
+        requireValue(typeof layer.text === 'string' && layer.text.trim()
+          && layer.text.length <= 60 && inRange(layer.fontSize, 10, 64),
+          `${label} needs 1 to 60 characters of text and a font size from 10 to 64`)
+        return { tag: 'Text', ...common, text: layer.text, fontSize: layer.fontSize }
+      }
+      requireValue(kind === 'rect' || kind === 'ellipse', `${label} has an unsupported type`)
+      requireValue(inRange(layer.width, 1, 640) && inRange(layer.height, 1, 640),
+        `${label} needs a numeric width and height between 1 and 640`)
+      return { tag: kind === 'rect' ? 'Rect' : 'Ellipse',
+        ...common, width: layer.width, height: layer.height }
+    })
+  }
+
+  if (!window.LeaferUI) {
+    statusLine.textContent = 'LeaferJS could not load. Check your connection and refresh.'
+  } else {
+    const { Leafer, Frame } = LeaferUI
+    const leafer = new Leafer({ view: document.querySelector('#stage'), type: 'design' })
+    const poster = new Frame({ x: 16, y: 16, width: 320, height: 400, fill: '#1b3b31' })
+    leafer.add(poster)
+
+    function showScene() {
+      // Read the poster children so the 16px preview offset stays out of layer coordinates.
+      output.value = JSON.stringify(poster.toJSON().children, null, 2)
+    }
+
+    function applyInput() {
+      try {
+        // Validate every layer before replacing the current poster.
+        const children = importLayers(input.value)
+        poster.set({ children })
+        showScene()
+        statusLine.textContent = `Layers applied: ${children.length}.`
+      } catch (error) {
+        statusLine.textContent = `Could not apply JSON. ${error.message}`
+      }
+    }
+
+    applyButton.disabled = inspectButton.disabled = false
+    applyButton.onclick = applyInput
+    inspectButton.onclick = () => {
+      showScene()
+      statusLine.textContent = 'Current layers updated.'
+    }
+    applyInput()
+  }
+</script>
+</html>

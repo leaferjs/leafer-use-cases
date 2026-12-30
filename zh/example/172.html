@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>污水处理管线拓扑示意</title>
+<style>
+  body { margin: 24px; background: #edf2f5; color: #21364c; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 680px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px }
+  select { font: inherit; padding: 4px 8px }
+  .map { overflow: auto; border-radius: 8px; background: #fff }
+  #stage { width: 680px; height: 330px; touch-action: none }
+  output { display: block; margin-top: 10px }
+</style>
+<main>
+  <div class="controls">
+    <label for="type">显示管线</label>
+    <select id="type"><option value="all">全部管线</option>
+      <option value="main">仅主流程</option><option value="return">仅污泥回流</option>
+    </select>
+    <span>蓝实线为主流程，橙虚线为污泥回流。可拖动处理单元。</span>
+  </div>
+  <div class="map"><div id="stage" aria-label="污水处理管线拓扑示意"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 包含主库、图形编辑器、查找和箭头插件 -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script>
+<!-- @leafer-in/linker 按单元 ID 和端口方向更新连线 -->
+<script>
+  const { App, Box, Text } = LeaferUI
+  const { Linker } = LeaferIN.linker
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'),
+    editor: { multipleSelect: false, boxSelect: false, resizeable: false,
+      rotateable: false, skewable: false }
+  })
+  app.tree.cacheId = true
+  const tanks = [
+    ['inlet', '进水', 18],
+    ['bio', '生物池', 183],
+    ['clarifier', '二沉池', 348],
+    ['outlet', '出水', 513]
+  ]
+  for (const [id, name, x] of tanks) {
+    app.tree.add(new Box({
+      id, x, y: 80, width: 138, height: 76, editable: 'single',
+      fill: '#e8f1f7', stroke: '#9cb4c7', cornerRadius: 8, hitChildren: false,
+      children: [new Text({ x: 5, y: 25, width: 128, text: name, textAlign: 'center',
+        fontSize: 15, fill: '#21364c' })]
+    }))
+  }
+
+  const pipes = [
+    { id: 'W-01', from: 'inlet', to: 'bio', type: 'main' },
+    { id: 'W-02', from: 'bio', to: 'clarifier', type: 'main' },
+    { id: 'W-03', from: 'clarifier', to: 'outlet', type: 'main' },
+    { id: 'R-01', from: 'clarifier', to: 'bio', type: 'return' }
+  ]
+  const styles = {
+    main: { departure: 'right', arrival: 'left', lineType: 'straight', stroke: '#2c6599', dashPattern: [] },
+    return: { departure: 'bottom', arrival: 'bottom', lineType: 'curve', stroke: '#ac5428', dashPattern: [9, 6] }
+  }
+  const pipeViews = pipes.map(pipe => {
+    const { departure, arrival, ...stroke } = styles[pipe.type]
+    // 管线类型挑选样式，连线的起点和终点始终取自工艺关系。
+    const node = new Linker({
+      id: pipe.id, ...stroke, strokeWidth: 3, endArrow: 'angle', zIndex: -1, hittable: false,
+      startPoint: { id: pipe.from, point: departure, direction: departure },
+      endPoint: { id: pipe.to, point: arrival, direction: arrival }
+    })
+    app.tree.add(node)
+    return { pipe, node }
+  })
+
+  function filter() {
+    const mode = $('type').value
+    for (const { pipe, node } of pipeViews) node.visible = mode === 'all' || mode === pipe.type
+    $('status').textContent = {
+      all: '主流程自进水至出水。R-01 从二沉池返回生物池。', main: '显示 W-01、W-02、W-03，按进水至出水方向连接。', return: 'R-01 污泥回流：二沉池 → 生物池。'
+    }[mode]
+  }
+  $('type').onchange = filter
+  filter()
+</script>
+</html>

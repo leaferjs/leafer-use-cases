@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Water Loop Flow Preview</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #e9f1f2; color: #183b43; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 526px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #d9e8e9 }
+  #stage { width: 526px; height: 236px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>Water Loop Flow Preview</h1>
+  <div class="controls">
+    <button id="forward">Flow forward</button>
+    <button id="reverse">Flow in reverse</button>
+    <button id="pause">Pause</button>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- @leafer-in/animate animation plugin for tweening and playback -->
+<script>
+  const { Leafer: LeaferCanvas, Path, Rect, Text } = LeaferUI
+  const board = new LeaferCanvas({ view: document.querySelector('#stage'), type: 'design' })
+  const status = document.querySelector('#status')
+  const route = 'M 104 157 L 182 157 Q 207 157 207 132 L 207 106 Q 207 81 232 81 L 418 81'
+
+  // Both strokes share the path. The base draws the pipe and the dashes show flow direction.
+  board.add(new Path({ path: route, stroke: '#315863', strokeWidth: 18, strokeCap: 'round' }))
+  const dashPattern = [12, 10]
+  const flow = new Path({ path: route, stroke: '#b6f188', strokeWidth: 6,
+    dashPattern, dashOffset: 0 })
+  board.add(flow)
+
+  function addTank(x, y, label, fill) {
+    board.add(new Rect({ x, y, width: 88, height: 60, cornerRadius: 9, fill }))
+    board.add(new Text({ x: x - 10, y: y + 67, width: 108, textAlign: 'center',
+      text: label, fontSize: 14, fill: '#173d44' }))
+  }
+  addTank(20, 127, 'Buffer tank A', '#416775')
+  addTank(418, 51, 'Return tank B', '#416775')
+
+  let motion
+  function start(direction) {
+    motion?.stop()
+    flow.dashOffset = 0
+    // Move by exactly one dash period so the pattern lines up at the loop boundary.
+    const period = dashPattern[0] + dashPattern[1]
+    motion = flow.animate({ dashOffset: -direction * period },
+      { duration: 0.7, easing: 'linear', loop: true })
+    status.textContent = direction > 0 ? 'Forward simulation · A → B' : 'Reverse simulation · B → A'
+  }
+
+  document.querySelector('#forward').onclick = () => start(1)
+  document.querySelector('#reverse').onclick = () => start(-1)
+  document.querySelector('#pause').onclick = () => {
+    motion?.pause()
+    status.textContent = 'Flow preview paused.'
+  }
+  status.textContent = 'Flow preview paused.'
+</script>
+</html>

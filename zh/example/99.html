@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>互动叙事编辑器怎么让每个选项连到不同结局？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">预览沿河走</button>
+<button type="button" id="b1">预览进山</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库与图形编辑器 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new U.App({ view: $("stage"), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const A = "#ffb754"
+  const P = "#e3edf2"
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const path = (data, extra = {}, parent = board) =>
+      add(new U.Path({ path: data, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const choices=['沿河走','进山']
+  const endings=['河畔灯塔','山顶营地']
+  const passages=['渡船师点亮灯塔，引你上船。',
+    '你在营地找到避雨处和一份新地图。']
+  const links=new Map([[0,0],[1,1]])
+  const connectors=choices.map(()=>path('',{stroke:G,strokeWidth:4,hittable:false}))
+  let pending=null
+  function card(text,x,y,editable){
+    const box=add(new U.Box({x,y,width:180,height:68,fill:P,cornerRadius:9,
+      editable:editable?'single':false,hitChildren:false,editConfig:{resizeable:false,rotateable:false}}))
+    label(text,10,20,{fontSize:14},box)
+    return box
+  }
+  const sources=choices.map((name,i)=>card(name,48,87+i*138,false))
+  const targets=endings.map((name,i)=>card(name,428,87+i*138,true))
+  function update(){
+    choices.forEach((_,i)=>{
+      const a=sources[i],b=targets[links.get(i)]
+      connectors[i].path='M '+(a.x+a.width)+' '+(a.y+34)+' L '+b.x+' '+(b.y+34)
+      sources[i].fill=pending===i?A:P
+    })
+  }
+  sources.forEach((node,i)=>node.on(U.PointerEvent.TAP,()=>{pending=i;update();say(choices[i])}))
+  targets.forEach((node,i)=>node.on(U.PointerEvent.TAP,()=>{
+    if(pending===null)return
+    // 改接只更新选项的目标 ID，位置仍由编辑器管理。
+    links.set(pending,i);pending=null;update();say(endings[i])
+  }))
+  app.editor.on(U.EditorMoveEvent.MOVE,update)
+  choices.forEach((_,i)=>$('b'+i).onclick=()=>say(passages[links.get(i)]))
+  update()
+</script>
+</html>

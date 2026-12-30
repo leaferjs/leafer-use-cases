@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工程图标尺校准与两点测量</title>
+<style>
+  body{margin:24px;background:#ecf1f7;color:#233953;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:602px;margin:auto}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+  input,select{font:inherit;padding:4px;width:95px}
+  .map{overflow:auto;background:#fff;border-radius:8px}
+  #stage{width:602px;height:342px;touch-action:none}
+  output{display:block;margin:8px 0}
+</style>
+<main>
+  <div class="controls">
+    <label for="known">标尺实际长度（m）</label><input id="known" type="number" min=".01" step=".01" value="5">
+    <label for="zoom">图纸缩放</label><select id="zoom"><option value="1">100%</option><option value="1.2">120%</option></select>
+  </div>
+  <div class="map"><div id="stage" aria-label="工程图标尺校准与两点测量"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 支持拖动标尺和测量端点 -->
+<script>
+  const {App,Group,Path,Rect,Line,Ellipse,Text}=LeaferUI
+  const $=id=>document.getElementById(id)
+  const app=new App({view:$('stage'),editor:{multipleSelect:false,boxSelect:false,
+    resizeable:false,rotateable:false,skewable:false}})
+  const plan=new Group({x:23,y:20})
+  app.tree.add(plan)
+  plan.add([
+    new Rect({width:450,height:252,fill:'#e9f4fa'}),
+    new Path({path:'M 37 91 H 398 V 231 H 37 Z M 197 91 V 231 M 37 168 H 398',
+      stroke:'#7898ad',strokeWidth:2}),
+    new Text({x:42,y:16,text:'标尺基准',fontSize:14,fill:'#2c5976'}),
+    new Text({x:245,y:211,text:'图纸测量区',fontSize:14,fill:'#2c5976'})
+  ])
+  function pair(start,end,color){
+    const line=new Line({stroke:color,strokeWidth:2.5,hittable:false})
+    plan.add(line)
+    const handles=[start,end].map(([x,y])=>{
+      const dot=new Ellipse({x,y,width:15,height:15,around:'center',
+        editable:'single',fill:color,stroke:'#fff',strokeWidth:2})
+      plan.add(dot)
+      return dot
+    })
+    return {line,handles}
+  }
+  const reference=pair([58,50],[158,50],'#247e68')
+  const measured=pair([70,124],[190,214],'#a85e32')
+
+  function length(item){
+    const [a,b]=item.handles
+    item.line.points=[a.x,a.y,b.x,b.y]
+    return Math.hypot(b.x-a.x,b.y-a.y)
+  }
+  function render(){
+    // 两个线段都在图纸局部坐标中算长度，显示缩放不参与换算。
+    const base=length(reference), target=length(measured), meters=$('known').valueAsNumber
+    if(!(base>=1 && Number.isFinite(meters) && meters>0)){
+      $('status').textContent='标尺过短或实际长度无效，暂时无法测量。'
+      return
+    }
+    const ratio=meters/base
+    $('status').textContent=`标尺 ${base.toFixed(1)} px · 比例 ${ratio.toFixed(4)} m/px · 两点距离 ${(target*ratio).toFixed(2)} m`
+  }
+  app.editor.on('editor.move',render)
+  $('known').oninput=render
+  $('zoom').onchange=()=>{
+    const scale=Number($('zoom').value)
+    plan.set({scaleX:scale,scaleY:scale})
+    app.editor.update()
+  }
+  render()
+</script>
+</html>

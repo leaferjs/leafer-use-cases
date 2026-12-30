@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>从大纲编辑幻灯片</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #f1edf7; color: #36294a; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 550px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #e6dff0 }
+  #stage { width: 550px; height: 308px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>从大纲编辑幻灯片</h1>
+  <div class="controls">
+    <label>幻灯片 <select id="page"><option value="problem">问题</option><option value="pilot">试点</option></select></label>
+    <label>页标题 <input id="heading" maxlength="28" size="18"></label>
+    <label>第一条要点 <input id="bullet" maxlength="48" size="25"></label>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布与场景元素 -->
+<script>
+  const { Leafer: LeaferCanvas, Frame, Rect, Text } = LeaferUI
+  const board = new LeaferCanvas({ view: document.querySelector('#stage'), type: 'design' })
+  const page = document.querySelector('#page')
+  const heading = document.querySelector('#heading')
+  const bullet = document.querySelector('#bullet')
+  const status = document.querySelector('#status')
+
+  // 模拟大纲包含稳定的页 ID 和有序要点。
+  const outline = [
+    { id: 'problem', heading: '加快社区图书借还', bullets: ['晚间还书集中排队', '馆员需要兼顾借还和咨询'], accent: '#ac734a' },
+    { id: 'pilot', heading: '先在一处分馆试点', bullets: ['保留人工借还窗口', '对比试点前后的等候时间'], accent: '#377a72' }
+  ]
+
+  function makeSlide(input, index) {
+    // 按固定版式创建独立的标题与要点图层。
+    const frame = new Frame({ x: 22, y: 20, width: 506, height: 266, fill: '#fff9f3' })
+    frame.add(new Rect({ x: 0, y: 0, width: 9, height: 266, fill: input.accent }))
+    frame.add(new Text({ x: 32, y: 23, text: '0' + (index + 1), fontSize: 15, fill: input.accent }))
+    const titleLayer = new Text({ x: 32, y: 54, width: 446, text: input.heading,
+      fontSize: 30, fill: '#372c47' })
+    frame.add(titleLayer)
+    const bullets = input.bullets.map((line, i) => {
+      const text = new Text({ x: 36, y: 133 + i * 47, width: 438, text: '• ' + line,
+        fontSize: 19, fill: '#51445c' })
+      frame.add(text)
+      return text
+    })
+    board.add(frame)
+    return [input.id, { frame, titleLayer, bullets }]
+  }
+  const slides = new Map(outline.map(makeSlide))
+
+  function showSlide() {
+    slides.forEach(({ frame }, id) => { frame.visible = id === page.value })
+    const current = slides.get(page.value)
+    heading.value = current.titleLayer.text
+    bullet.value = current.bullets[0].text.slice(2)
+    status.textContent = '正在编辑 · ' + page.selectedOptions[0].text
+  }
+
+  // 直接更新当前页对应的图层，再从场景读取文本。
+  heading.oninput = () => { slides.get(page.value).titleLayer.text = heading.value }
+  bullet.oninput = () => { slides.get(page.value).bullets[0].text = '• ' + bullet.value }
+  page.onchange = showSlide
+  showSlide()
+</script>
+</html>

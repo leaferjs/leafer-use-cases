@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>证书姓名排版预览</title>
+<style>
+  body { margin: 24px; background: #ecefe9; color: #203830; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 600px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 }
+  button { font: inherit; padding: 5px 12px; background: white; color: inherit;
+    border: 1px solid #60786c; border-radius: 4px; cursor: pointer }
+  .preview { overflow: auto }
+  #stage { width: 600px; height: 334px }
+  output { display: block; margin-top: 8px }
+</style>
+<main>
+  <p>双击证书姓名可修改，点击证书空白处确认。</p>
+  <div class="controls">
+    <button id="short" type="button">短姓名</button>
+    <button id="long" type="button">长姓名</button>
+    <button id="overflow" type="button">超宽姓名</button>
+    <button id="guides" type="button" aria-pressed="true">参考线</button>
+  </div>
+  <div class="preview"><div id="stage" aria-label="证书预览"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 包含 LeaferJS 主库、图形编辑器和 text-editor 原位文本编辑插件 -->
+<script>
+  const { App, Group, Rect, Text } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'), tree: {}, sky: {},
+    editor: { moveable: false, resizeable: false, rotateable: false, skewable: false }
+  })
+  const color = '#203830'
+  const slot = { x: 80, y: 132, width: 440, height: 70 }
+  const font = { fontFamily: 'Georgia, serif', fontWeight: 'bold', textWrap: 'none' }
+  const maxSize = 42
+  const minSize = 22
+  const samples = {
+    short: '李宁',
+    long: 'Alexandria Rose Montgomery',
+    overflow: 'Alexandria Rose Montgomery de la Cruz-Wellington'
+  }
+  let accepted = samples.short
+
+  app.tree.add(new Rect({
+    x: 2, y: 2, width: 596, height: 330, fill: '#fffbef',
+    stroke: '#a58c57', strokeWidth: 2, hittable: false
+  }))
+  function addCaption(text, y, fontSize) {
+    app.tree.add(new Text({
+      text, y, width: 600, textAlign: 'center', fontSize, fill: color, hittable: false
+    }))
+  }
+  addCaption('城市创作营', 43, 16)
+  addCaption('结业证书', 76, 30)
+  addCaption('完成视觉叙事工作坊全部课程', 227, 16)
+  app.tree.add(new Rect({ x: 252, y: 265, width: 96, height: 2, fill: '#a58c57' }))
+  const guide = new Group({ hittable: false })
+  guide.add(new Rect({ ...slot, stroke: '#85978a', dashPattern: [4, 4] }))
+  guide.add(new Rect({ x: 299.5, y: 118, width: 1, height: 98, fill: '#aab8ad' }))
+  app.tree.add(guide)
+
+  const name = new Text({
+    ...slot, ...font, fill: color, editable: true,
+    textAlign: 'center', verticalAlign: 'middle'
+  })
+  app.tree.add(name)
+  // 同样的字体，不设固定宽高，用内容边界测量单行。
+  const probe = new Text(font)
+
+  function applyName(raw) {
+    const text = raw.trim().replace(/[\r\n]+/g, ' ')
+    probe.text = text
+    // 逐个字号复测，找到 22–42 px 中能放下姓名的最大整数。
+    for (let fontSize = maxSize; text && fontSize >= minSize; fontSize--) {
+      probe.fontSize = fontSize
+      const width = probe.getBounds('content', 'inner').width
+      if (width > slot.width) continue
+      accepted = text
+      name.set({ text, fontSize })
+      $('status').textContent = `姓名宽 ${width.toFixed(1)} / ${slot.width} px · 字号 ${fontSize} px`
+      return
+    }
+    name.text = accepted
+    $('status').textContent = text
+      ? '22 px 仍放不下该姓名。已恢复上一次确认的姓名，请复核版式。'
+      : '姓名不能为空。已恢复上一次确认的姓名。'
+  }
+
+  app.editor.on('innerEditor.close', event => {
+    if (event.editTarget === name) applyName(name.text)
+  })
+  Object.keys(samples).forEach(id => {
+    $(id).onclick = () => {
+      app.editor.closeInnerEditor()
+      applyName(samples[id])
+    }
+  })
+  $('guides').onclick = () => {
+    guide.visible = !guide.visible
+    $('guides').setAttribute('aria-pressed', guide.visible)
+  }
+  applyName(accepted)
+</script>
+</html>

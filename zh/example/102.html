@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>提案对比</title>
+<style>
+  body { margin: 28px; background: #eeeae2; color: #25272a; font: 16px system-ui }
+  button { margin: 0 6px 16px 0; padding: 9px 16px; cursor: pointer }
+  main { overflow: auto }
+</style>
+<h2>为黑胶唱片市集设计三款海报</h2>
+<button id="next">接收下一条结果</button>
+<button id="retry" disabled>重试 B</button>
+<button id="reset">重新演示</button>
+<main><div id="view"></div></main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，绘制提案 -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script> <!-- @leafer-in/flow 横向排列固定尺寸的容器 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 756, height: 320 })
+  const row = new LeaferIN.flow.Flow({ flow: 'x', gap: 18 })
+  board.add(row)
+
+  // 发出请求时确定顺序，每个编号只创建一个容器。
+  const slots = new Map()
+  for (const id of ['A', 'B', 'C']) {
+    const box = new U.Box({ width: 240, height: 320, overflow: 'hide' })
+    row.add(box)
+    slots.set(id, box)
+  }
+
+  function render(id, design) {
+    const box = slots.get(id)
+    box.removeAll()
+    box.fill = design?.paper || '#faf9f5'
+    const label = (text, y, fontSize) => box.add(new U.Text({
+      x: 16, y, fontSize, text, fill: '#1e2023', fontWeight: 'bold'
+    }))
+    label(id, 12, 18)
+    if (!design) return label('等待中', 138, 20)
+    if (design.failed) return label('生成失败', 138, 20)
+
+    // 唱片圆心使用海报内部坐标，允许图案裁到纸边。
+    const { x, y, size } = design
+    for (const ratio of [1, 0.42, 0.09]) {
+      const d = size * ratio
+      box.add(new U.Ellipse({
+        x: x - d / 2, y: y - d / 2, width: d, height: d,
+        fill: ratio === 0.42 ? design.paper : '#1e2023'
+      }))
+    }
+    label('黑胶市集', 250, 28)
+  }
+
+  const a = { paper: '#ff875e', x: 120, y: 140, size: 184 }
+  const b = { paper: '#b2a6ff', x: 190, y: 134, size: 220 }
+  const c = { paper: '#c2db79', x: 58, y: 156, size: 164 }
+  const replies = [['C', c], ['B', { failed: true }], ['A', a]]
+  const next = document.querySelector('#next')
+  const retry = document.querySelector('#retry')
+  let cursor
+  next.onclick = () => {
+    const [id, result] = replies[cursor++]
+    render(id, result)
+    if (result.failed) retry.disabled = false
+    next.disabled = cursor === replies.length
+  }
+  retry.onclick = () => {
+    render('B', b)
+    retry.disabled = true
+  }
+  function reset() {
+    cursor = 0
+    next.disabled = false
+    retry.disabled = true
+    for (const id of slots.keys()) render(id, null)
+  }
+  document.querySelector('#reset').onclick = reset
+  reset()
+</script>
+</html>

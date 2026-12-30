@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeaferJS · Light studies</title>
+<style>
+  body { margin: 0; background: #101622 }
+  button { position: fixed; top: 16px; left: 16px; z-index: 1;
+    padding: 9px 16px; border: 0; border-radius: 20px; cursor: pointer }
+</style>
+<button id="fit">Fit all</button>
+<script src="https://cdn.jsdelivr.net/npm/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布和图形元素 -->
+<script src="https://cdn.jsdelivr.net/npm/@leafer-in/viewport@2.3.6/dist/viewport.min.js"></script> <!-- @leafer-in/viewport 视口插件，处理平移和指针缩放 -->
+<script src="https://cdn.jsdelivr.net/npm/@leafer-in/view@2.3.6/dist/view.min.js"></script> <!-- @leafer-in/view 视图控制插件，提供 zoom 方法 -->
+<script>
+  // 使用命名空间，避免与浏览器的全局变量重名。
+  const studioUI = LeaferUI
+  const board = new studioUI.Leafer({
+    view: window, type: 'viewport',
+    // 拖卡片可调整布局，拖空白处可移出内容边界。
+    move: { drag: 'auto', scroll: false },
+    zoom: { min: 0.1, max: 8 }
+  })
+
+  function addStudy(x, label, sky, sun, height) {
+    // 将图形和标题放在同一组，拖动时保留相对位置。
+    const card = new studioUI.Group({ x, draggable: true })
+    card.add(new studioUI.Rect({ width: 240, height: 300, fill: sky, cornerRadius: 12 }))
+    card.add(new studioUI.Ellipse({ x: 84, y: height, width: 72, height: 72, fill: sun }))
+    // 后画的海面遮住太阳下沿，交点可用来检查缩放是否偏移。
+    card.add(new studioUI.Rect({ y: 190, width: 240, height: 110,
+      fill: '#25334b', cornerRadius: [0, 0, 12, 12] }))
+    card.add(new studioUI.Text({ x: 18, y: 251, text: label, fontSize: 18, fill: '#fff' }))
+    board.add(card)
+  }
+
+  addStudy(-264, '01   Dawn', '#db8e80', '#ffe3ad', 126)
+  addStudy(0, '02   Noon', '#77bacc', '#fff6cc', 36)
+  addStudy(264, '03   Dusk', '#74659e', '#ffb38b', 98)
+
+  // 只在首次绘制和点击按钮时取景，四周留出 64 像素。
+  const fit = () => board.zoom('fit', 64)
+  document.getElementById('fit').onclick = fit
+  requestAnimationFrame(fit)
+</script>

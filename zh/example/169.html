@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>研究问题与证据分组</title>
+<style>
+  body { margin: 24px; background: #edf2f5; color: #20354a; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 690px; margin: auto }
+  button { font: inherit; background: white; color: inherit; border: 1px solid #75879c;
+    padding: 6px 10px; border-radius: 5px }
+  .board { overflow: auto; border-radius: 8px; background: #fff; margin-top: 10px }
+  #stage { width: 690px; height: 424px; touch-action: none }
+  output { display: block; margin: 10px 0 }
+</style>
+<main>
+  <p>把证据卡拖到另一个栏目，为材料关联研究问题。</p>
+  <button id="import" type="button">导入示例笔记</button>
+  <div class="board"><div id="stage" aria-label="研究问题与证据分组"></div></div>
+  <output id="status" aria-live="polite">证据按研究问题分组，未归组材料放在待分类。</output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 包含 LeaferJS 主库和卡片拖动所用的图形编辑器 -->
+<script>
+  const { App, Box, Rect, Text, DragEvent: BoardDrag } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'),
+    editor: { multipleSelect: false, boxSelect: false, keyEvent: false,
+      resizeable: false, rotateable: false, skewable: false }
+  })
+  const lanes = [
+    { id: null, label: '待分类', x: 16, ids: ['E-03'] },
+    { id: 'Q-01', label: 'Q-01 找路困难吗？', x: 240, ids: ['E-01'] },
+    { id: 'Q-02', label: 'Q-02 等候舒适吗？', x: 464, ids: ['E-02'] }
+  ]
+  const laneWidth = 210
+  const laneTop = 14
+  const laneBottom = 410
+  const evidence = [
+    { id: 'E-01', type: '图片', title: '入口标识照片', source: 'IMG-07' },
+    { id: 'E-02', type: 'PDF', title: '等候区问卷摘录', source: 'SURVEY-02 · p. 5' },
+    { id: 'E-03', type: '音频', title: '受访者找入口', source: 'INT-14 · 02:16' }
+  ]
+  const nodes = new Map()
+  let moving = null
+
+  for (const lane of lanes) {
+    app.tree.add(new Rect({
+      x: lane.x, y: laneTop, width: laneWidth, height: laneBottom - laneTop,
+      fill: lane.id === null ? '#f2f4f7' : '#eaf2f7', cornerRadius: 10, hittable: false
+    }))
+    app.tree.add(new Text({
+      x: lane.x + 12, y: 28, text: lane.label, fontSize: 16, fill: '#263f5c', hittable: false
+    }))
+  }
+  function createCard(item) {
+    const node = new Box({
+      id: item.id, width: 186, height: 74, fill: '#fff', stroke: '#afc2d2', cornerRadius: 8,
+      editable: 'single', hitChildren: false, zIndex: 1,
+      children: [
+        new Text({ x: 10, y: 8, text: `${item.type} · ${item.id}`, fontSize: 12, fill: '#48657b' }),
+        new Text({ x: 10, y: 27, text: item.title, fontSize: 14, fill: '#20354a' }),
+        new Text({ x: 10, y: 49, text: item.source, fontSize: 12, fill: '#48657b' })
+      ]
+    })
+    app.tree.add(node)
+    nodes.set(item.id, node)
+  }
+
+  // 固定栏目位置，仅按每组自己的证据顺序排放。
+  function layout() {
+    for (const lane of lanes) {
+      lane.ids.forEach((id, index) => nodes.get(id).set({ x: lane.x + 12, y: 65 + index * 83 }))
+    }
+  }
+
+  function moveCard(card) {
+    const x = card.x + card.width / 2
+    const y = card.y + card.height / 2
+    const source = lanes.find(lane => lane.ids.includes(card.id))
+    const target = lanes.find(lane =>
+      x >= lane.x && x < lane.x + laneWidth && y >= laneTop && y < laneBottom)
+    if (target && source !== target) {
+      // 移动的是证据 ID，原始材料和来源定位都保留。
+      source.ids.splice(source.ids.indexOf(card.id), 1)
+      target.ids.push(card.id)
+      $('status').textContent = `${card.id} 已移至 ${target.label}。`
+    } else {
+      $('status').textContent = target ? '材料仍在原有栏目。' : '未落到栏目内，材料已回到原处。'
+    }
+    layout()
+  }
+
+  app.editor.on('editor.move', () => {
+    moving = app.editor.element
+    moving.zIndex = 2
+  })
+  app.on(BoardDrag.END, () => {
+    if (!moving) return
+    moving.zIndex = 1
+    moveCard(moving)
+    moving = null
+  })
+  $('import').onclick = () => {
+    const item = { id: 'E-04', type: '笔记', title: '访客停在分岔口', source: 'OBS-09' }
+    createCard(item)
+    lanes[0].ids.push(item.id)
+    layout()
+    $('import').disabled = true
+    $('status').textContent = 'E-04 已导入待分类。'
+  }
+  evidence.forEach(createCard)
+  layout()
+</script>
+</html>

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在线证书设计器怎么导入名单并批量填入获奖信息？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">导入示例名单</button>
+<button type="button" id="b1">下一位</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库与图形编辑器 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new U.App({ view: $("stage"), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
+  const say = value => $("status").textContent = value
+
+  rect(67,38,526,286,'#fbf1cf',{stroke:'#ad8251',strokeWidth:3,cornerRadius:8})
+  label('荣誉证书',110,79,{width:440,textAlign:'center',
+    hittable:true,editable:true,fontSize:28})
+  const name=label('—',100,148,{width:460,textAlign:'center',fontSize:34})
+  const measure=document.createElement("canvas").getContext("2d")
+  measure.font="34px system-ui"
+  const award=label('—',100,227,{width:460,textAlign:'center'})
+  let records=[], current=0
+  const tsv='陈明\t优秀作品\n林晓月\t创意奖\n欧阳若岚 · 北区未来城市实验设计小组\t评审推荐'
+  function show(){
+    const [person,prize]=records[current]
+    // 只替换绑定字段，不重建模板图层。
+    name.set({text:person,fontSize:clamp(34*395/Math.max(1,measure.measureText(person).width),17,34)})
+    award.text=prize
+    say((current+1)+' / '+records.length)
+  }
+  $('b0').onclick=()=>{records=tsv.split('\n').map(row=>row.split('\t'));current=0;show()}
+  $('b1').onclick=()=>{if(records.length){current=(current+1)%records.length;show()}}
+</script>
+</html>

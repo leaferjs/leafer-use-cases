@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在线拼图游戏怎么从一张照片裁出咬合拼块？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">拼回原位</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const G = "#138579"
+  const A = "#ffb754"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const path = (data, extra = {}, parent = board) =>
+      add(new U.Path({ path: data, ...extra }), parent)
+
+  const picker=document.createElement('input')
+  picker.type='file';picker.accept='image/*'
+  const field=document.createElement('label')
+  field.textContent='本地图片 '
+  field.append(picker);document.querySelector('.controls').append(field)
+  const pieces=[]
+  const seamForward='L180 58 C180 84 226 66 226 100 C226 134 180 116 180 142 L180 205'
+  const seamReverse='L180 142 C180 116 226 134 226 100 C226 66 180 84 180 58 L180 0'
+  const masks=['M0 0 L180 0 '+seamForward+' L0 205 Z',
+    'M180 0 H360 V205 H180 '+seamReverse+' Z']
+  function make(url){
+    board.removeAll();pieces.length=0
+    masks.forEach(data=>{
+      const piece=add(new U.Group({x:93,y:77,draggable:true}))
+      pieces.push(piece)
+      // 每块都在同样的原图坐标里遮罩。
+      path(data,{fill:'black',mask:'path'},piece)
+      if(url)add(new U.Image({url,width:360,height:205}),piece)
+      else{
+        rect(0,0,360,205,'#9fcad5',{},piece)
+        dot(205,57,34,A,{},piece)
+        path('M0 151 L102 63 L214 154 L276 81 L360 159 V205 H0 Z',{fill:'#517d88'},piece)
+        path('M0 180 Q160 129 360 177 V205 H0 Z',{fill:G},piece)
+      }
+    })
+  }
+  picker.onchange=()=>{
+    const file=picker.files[0]
+    if(!file)return
+    const reader=new FileReader()
+    reader.onload=()=>make(reader.result)
+    reader.readAsDataURL(file)
+  }
+  $('b0').onclick=()=>pieces.forEach(piece=>piece.set({x:93,y:77}))
+  make()
+</script>
+</html>

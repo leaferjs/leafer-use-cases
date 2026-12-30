@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>流程可达性检查</title>
+<style>
+  body { margin: 24px; background: #eef2f7; color: #203859; font: 16px system-ui }
+  main { overflow: auto }
+  button { padding: 9px 14px; margin-right: 8px; cursor: pointer }
+</style>
+<h2>客服助手 · 发布前检查</h2>
+<main><div id="view"></div></main>
+<button id="check">检查流程</button>
+<button id="connect">补上入口连线</button>
+<button id="remove">移除入口连线</button>
+<p aria-live="polite"></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，绘制节点和检查结果 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 680, height: 300 })
+  const nodes = [
+    ['start', '入口', 20, 30], ['reply', '直接回复', 260, 30],
+    ['draft', '起草', 260, 170], ['review', '复核', 500, 170]
+  ]
+  const edges = [['start', 'reply'], ['draft', 'review'], ['review', 'draft']]
+  const cards = new Map()
+  const wires = new U.Group()
+  board.add(wires)
+  for (const [id, name, x, y] of nodes) {
+    const box = new U.Box({ x, y, width: 156, height: 82, fill: 'white',
+      cornerRadius: 12, strokeWidth: 3 })
+    box.add(new U.Text({ x: 14, y: 10, text: name, fontSize: 18, fill: '#203859' }))
+    const badge = new U.Text({ x: 14, y: 44, fontSize: 15 })
+    box.add(badge)
+    cards.set(id, { name, box, badge })
+    board.add(box)
+  }
+
+  function drawEdges() {
+    wires.removeAll()
+    for (const [from, to] of edges) {
+      const a = cards.get(from).box, b = cards.get(to).box
+      const right = a.x < b.x
+      const x = a.x + (right ? 156 : 0), end = b.x + (right ? 0 : 156)
+      const dy = right ? 28 : 56
+      const tip = end + (right ? -10 : 10), y = b.y + dy
+      wires.add(new U.Line({ points: [x, a.y + dy, (x + end) / 2, a.y + dy,
+        (x + end) / 2, y, end, y], stroke: '#496784', strokeWidth: 2 }))
+      wires.add(new U.Path({ path: 'M ' + tip + ' ' + (y - 6) + ' L ' + end + ' ' + y +
+        ' L ' + tip + ' ' + (y + 6), stroke: '#496784', strokeWidth: 2 }))
+    }
+  }
+
+  function validate() {
+    const outgoing = new Map(nodes.map(([id]) => [id, []]))
+    for (const [from, to] of edges) outgoing.get(from).push(to)
+    const seen = new Set(['start'])
+    const queue = ['start']
+    // 在入队时标记，遇到回边就不会反复访问。
+    for (let i = 0; i < queue.length; i++) {
+      for (const next of outgoing.get(queue[i])) {
+        if (seen.has(next)) continue
+        seen.add(next)
+        queue.push(next)
+      }
+    }
+    const missing = []
+    for (const [id, card] of cards) {
+      const ok = seen.has(id)
+      card.box.stroke = ok ? '#308675' : '#d95138'
+      card.badge.set({ text: ok ? '可达' : '不可达', fill: card.box.stroke })
+      if (!ok) missing.push(card.name)
+    }
+    document.querySelector('p').textContent =
+      missing.length ? '从入口无法到达：' + missing.join('、') : '全部节点可达'
+    drawEdges()
+  }
+
+  function bridge(enabled) {
+    const i = edges.findIndex(([a, b]) => a === 'start' && b === 'draft')
+    if (enabled && i < 0) edges.push(['start', 'draft'])
+    if (!enabled && i >= 0) edges.splice(i, 1)
+    validate()
+  }
+  document.querySelector('#check').onclick = validate
+  document.querySelector('#connect').onclick = () => bridge(true)
+  document.querySelector('#remove').onclick = () => bridge(false)
+  validate()
+</script>
+</html>

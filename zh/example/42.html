@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 视频画布怎么在分镜卡里播放片段？用 LeaferJS 管理独立预览</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">镜头 A</button>
+<button id="b1">镜头 B</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 画布与图形 -->
+<script src="https://unpkg.com/@leafer-in/video@2.3.6/dist/video.min.js"></script> <!-- @leafer-in/video -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const board = new U.Leafer({ view: $('stage') })
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  say('正在录制测试片…')
+  async function record(reverse) {
+    const canvas = document.createElement('canvas')
+    canvas.width = 480
+    canvas.height = 270
+    const ctx = canvas.getContext('2d')
+    const stream = canvas.captureStream(25)
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' })
+    const chunks = []
+    recorder.ondataavailable = event => chunks.push(event.data)
+    const stopped = new Promise(resolve => recorder.onstop = resolve)
+    recorder.start()
+    // 时间码随画面录入，暂停后也能核对。
+    for (let i = 0; i <= 90; i++) {
+      ctx.fillStyle = reverse ? mint : '#3858ad'
+      ctx.fillRect(0, 0, 480, 270)
+      ctx.fillStyle = gold
+      ctx.beginPath()
+      ctx.arc(60 + (reverse ? 90 - i : i) * 4, 135, 36, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.font = '24px monospace'
+      ctx.fillText((i / 25).toFixed(2), 20, 40)
+      await new Promise(resolve => setTimeout(resolve, 40))
+    }
+    recorder.stop()
+    await stopped
+    stream.getTracks().forEach(track => track.stop())
+    return URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }))
+  }
+  $('b0').disabled = $('b1').disabled = true
+  Promise.all([record(false), record(true)]).then(urls => {
+    urls.forEach((url, i) => {
+      const card = new U.Group({ x: 22 + i * 320, y: 65, draggable: true })
+      board.add(card)
+      rect(0, 0, 296, 214, ink, { cornerRadius: 10 }, card)
+      const video = new LeaferIN.video.Video({ url, x: 8, y: 8, width: 280, height: 158 })
+      card.add(video)
+      const button = $('b' + i)
+      label(button.textContent, 16, 177, card, 'white')
+      button.onclick = () => video.togglePlay()
+      button.disabled = false
+    })
+    say('就绪')
+  }).catch(error => say(error.message))
+</script>
+</html>

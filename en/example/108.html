@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Schema preview</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; background: #edf2f5; color: #193859 }
+  button { margin: 0 4px 12px 0; padding: 8px 12px; cursor: pointer }
+  main { overflow: auto }
+</style>
+<h2>Order items · Schema preview</h2>
+<button id="original">Original order</button>
+<button id="sort">Sort by name</button>
+<button id="bad">Simulate missing column</button>
+<main><div id="view"></div></main>
+<p aria-live="polite"></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core for rows and labels -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script> <!-- @leafer-in/flow for vertical row layout -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 500, height: 300 })
+  const table = new LeaferIN.flow.Flow({ flow: 'y', gap: 2 })
+  board.add(table)
+  const schema = {
+    name: 'order_items',
+    columns: [
+      { name: 'line_no', type: 'INT' },
+      { name: 'order_id', type: 'BIGINT' },
+      { name: 'sku', type: 'VARCHAR(32)' },
+      { name: 'amount', type: 'DECIMAL(9,2)' }
+    ],
+    primaryKey: ['order_id', 'line_no']
+  }
+
+  function row(cells, header = false) {
+    const box = new U.Box({ width: 500, height: 46, fill: header ? '#193859' : '#ffffff' })
+    const offsets = [14, 114, 310]
+    cells.forEach((text, i) => {
+      box.add(new U.Text({ x: offsets[i], y: 11, text, fontSize: 16,
+        fill: header ? 'white' : i === 0 ? '#007868' : '#193859' }))
+    })
+    table.add(box)
+  }
+
+  function render(data, sort = false) {
+    const info = document.querySelector('p')
+    // Check the constraint before replacing the current table.
+    const names = new Set(data.columns.map(c => c.name))
+    const missing = data.primaryKey.find(key => !names.has(key))
+    if (missing) {
+      info.textContent = 'Kept previous diagram. Missing key column: ' + missing
+      return
+    }
+    const rank = new Map(data.primaryKey.map((key, i) => [key, i + 1]))
+    // Sort a display copy and preserve the key order.
+    const columns = data.columns.slice()
+    if (sort) columns.sort((a, b) => a.name.localeCompare(b.name))
+    table.removeAll()
+    row([data.name], true)
+    row(['Key', 'Column', 'Type'], true)
+    for (const column of columns) {
+      const n = rank.get(column.name)
+      row([n ? 'PK ' + n : '', column.name, column.type])
+    }
+    info.textContent = 'Key order: ' + data.primaryKey.join(' → ')
+  }
+  document.querySelector('#original').onclick = () => render(schema)
+  document.querySelector('#sort').onclick = () => render(schema, true)
+  document.querySelector('#bad').onclick = () => render({
+    ...schema, columns: schema.columns.filter(c => c.name !== 'order_id')
+  })
+  render(schema)
+</script>
+</html>

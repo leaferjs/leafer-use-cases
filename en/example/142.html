@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Prototype button wrapping</title>
+<style>
+  body { margin: 24px; background: #edf1f6; color: #223953; font: 16px system-ui }
+  main { overflow: auto }
+  #view { width: 740px; height: 340px }
+  button { padding: 8px 14px; margin-right: 8px; cursor: pointer }
+</style>
+<p>Select the white panel and drag the middle handle on its right edge.</p>
+<main><div id="view"></div></main>
+<button id="add">Add button</button>
+<button id="reset">Reset panel</button>
+<output></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and editor for panel resizing -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script> <!-- @leafer-in/flow for wrapping within the available width -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { editSize: 'size', rotateable: false, skewable: false, moveable: false } })
+  const panel = new U.Rect({ x: 40, y: 32, width: 540, height: 268, fill: 'white',
+    editable: true, widthRange: { min: 276, max: 650 }, heightRange: { min: 268, max: 268 } })
+  app.tree.add(panel)
+  const row = new LeaferIN.flow.Flow({ flow: 'x', flowWrap: true, gap: 12, hittable: false })
+  app.tree.add(row)
+  const names = ['Save', 'Preview', 'Share', 'Export', 'Copy', 'Archive', 'History', 'Settings']
+  const add = document.querySelector('#add')
+  function append() {
+    const i = row.children.length
+    const button = new U.Box({ width: 112, height: 46, fill: '#266965', cornerRadius: 8 })
+    button.add(new U.Text({ x: 14, y: 12, text: names[i], fontSize: 16, fill: 'white' }))
+    row.add(button)
+    add.disabled = row.children.length === names.length
+  }
+  function sync() {
+    // Update the available width and preserve each button size.
+    row.set({ x: panel.x + 20, y: panel.y + 20, width: panel.width - 40 })
+    document.querySelector('output').textContent = 'Panel width ' + Math.round(panel.width) + ' px'
+  }
+  app.editor.on('editor.scale', sync)
+  add.onclick = append
+  function reset() {
+    app.editor.cancel()
+    panel.set({ x: 40, y: 32, width: 540, height: 268 })
+    row.removeAll()
+    for (let i = 0; i < 5; i++) append()
+    sync()
+    app.editor.select(panel)
+  }
+  document.querySelector('#reset').onclick = reset
+  reset()
+</script>
+</html>

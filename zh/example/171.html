@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>粗剪时间轴缩略条</title>
+<style>
+  body { margin: 24px; background: #eef2f7; color: #223650; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 700px; margin: auto }
+  .controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px }
+  select, button { font: inherit; background: #fff; color: inherit; padding: 5px 9px;
+    border: 1px solid #7d91a8; border-radius: 5px }
+  .strip { overflow-x: auto; background: white; border-radius: 8px }
+  #stage { height: 165px }
+  output { display: block; margin-top: 10px }
+</style>
+<main>
+  <div class="controls">
+    <label for="scale">时间轴刻度</label>
+    <select id="scale"><option value="60">60 px/s</option><option value="105">105 px/s</option></select>
+    <button id="append" type="button">追加 0.35 秒镜头</button>
+  </div>
+  <div class="strip"><div id="stage" aria-label="粗剪时间轴缩略条"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui 主库提供画板裁剪、分组和缩略条绘制 -->
+<script>
+  const { Leafer: TrackView, Frame, Group, Rect, Ellipse, Text } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const stage = $('stage')
+  const board = new TrackView({ view: stage })
+  const strip = new Group({ x: 20 })
+  board.add(strip)
+  const tileWidth = 72
+  const clips = [
+    { id: 'A', inMs: 2000, outMs: 4500, colors: ['#bde3e8', '#4e8b76'] },
+    { id: 'B', inMs: 900, outMs: 2150, colors: ['#ebc8d1', '#876d9c'] },
+    { id: 'C', inMs: 100, outMs: 3500, colors: ['#f4d6a8', '#b57261'] }
+  ]
+
+  function addTile(frame, offset, sourceMs, [sky, ground]) {
+    // 用几何场景代替视频帧，太阳的位置由源时间决定。
+    const tile = new Group({ x: offset, y: 24 })
+    tile.add([
+      new Rect({ width: tileWidth, height: 58, fill: sky }),
+      new Ellipse({ x: 8 + (sourceMs % 700) / 20, y: 7, width: 15, height: 15, fill: '#fff6ce' }),
+      new Rect({ y: 38, width: tileWidth, height: 20, fill: ground }),
+      new Rect({ x: tileWidth - 1, width: 1, height: 58, fill: '#fff' })
+    ])
+    frame.add(tile)
+  }
+
+  function render() {
+    const pixelsPerSecond = Number($('scale').value)
+    const length = clips.reduce((ms, clip) => ms + clip.outMs - clip.inMs, 0)
+    stage.style.width = Math.max(700, Math.ceil(length / 1000 * pixelsPerSecond) + 40) + 'px'
+    for (const child of [...strip.children]) child.destroy()
+    let startMs = 0
+    for (const clip of clips) {
+      const duration = clip.outMs - clip.inMs
+      const width = duration / 1000 * pixelsPerSecond
+      const frame = new Frame({
+        id: clip.id, x: startMs / 1000 * pixelsPerSecond, y: 43,
+        width, height: 82, overflow: 'hide', fill: '#263d59'
+      })
+      // 最后一格使用可见部分的中点采样，避免跨过源出点。
+      for (let offset = 0; offset < width; offset += tileWidth) {
+        const visibleWidth = Math.min(tileWidth, width - offset)
+        const sourceMs = clip.inMs + (offset + visibleWidth / 2) / pixelsPerSecond * 1000
+        addTile(frame, offset, sourceMs, clip.colors)
+      }
+      frame.add(new Text({ x: 5, y: 3, text: clip.id + ' · ' + (duration / 1000).toFixed(2) + ' s',
+        fontSize: 12, fill: '#fff' }))
+      strip.add(frame)
+      startMs += duration
+    }
+    for (let second = 0; second <= length / 1000; second++) {
+      const x = second * pixelsPerSecond
+      strip.add(new Rect({ x, y: 33, width: 1, height: 7, fill: '#879bb0' }))
+      strip.add(new Text({ x, y: 13, text: second + ' s', fontSize: 12, fill: '#405875' }))
+    }
+    $('status').textContent = `${clips.length} 段镜头 · 项目时长 ${(length / 1000).toFixed(2)} 秒`
+  }
+
+  $('scale').onchange = render
+  $('append').onclick = () => {
+    clips.push({ id: 'D', inMs: 1600, outMs: 1950, colors: ['#c4d4f0', '#445b91'] })
+    $('append').disabled = true
+    render()
+  }
+  render()
+</script>
+</html>

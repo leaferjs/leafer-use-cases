@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Place projected turbine coordinates on a wind farm diagram</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">Toggle W03 status</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core canvas and shapes -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const A = "#ffb754"
+  const P = "#e3edf2"
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const line = (points, stroke, extra = {}, parent = board) =>
+      add(new U.Line({ points, stroke, strokeWidth: 3, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const turbines=[['W01',500150,3400170],['W02',500430,3400260],['W03',500310,3400450]]
+  const locate=(e,n)=>[42+(e-500000)*0.64,38+(3400500-n)*0.64]
+  for(let m=0;m<=500;m+=100){
+    const [x]=locate(500000+m,3400500), [,y]=locate(500000,3400500-m)
+    line([x,38,x,358],P)
+    line([42,y,620,y],P)
+  }
+  label('North ↑',535,52)
+  const symbols=turbines.map(([id,e,n])=>{
+    // Convert projected meters into site diagram pixels.
+    const [x,y]=locate(e,n)
+    const symbol=dot(x,y,17,G,{stroke:R,cursor:'pointer'})
+    label(id,x+22,y-14)
+    symbol.on(U.PointerEvent.TAP,()=>say(id+' · E '+e+' · N '+n))
+    return symbol
+  })
+  let online=true
+  $('b0').onclick=()=>{online=!online;symbols[2].fill=online?G:A;say(online?'W03 · Online':'W03 · Needs inspection')}
+</script>
+</html>

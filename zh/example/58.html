@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据中心机柜图怎么拖放服务器？用 LeaferJS 吸附 U 位并检查冲突</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 画布与图形 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const board = new U.Leafer({ view: $('stage') })
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  const base = 340, pitch = 30, size = 2
+  let slot = 1
+  const top = u => base - (u - 1 + size) * pitch
+  for (let u = 1; u <= 10; u++) {
+    const y = base - u * pitch
+    label('U' + u, 100, y + 2)
+    rect(160, y, 340, 29, u === 6 ? gold : '#e3edf5')
+  }
+  label('SW-06', 180, 162)
+  const server = new U.Group({ x: 160, y: top(slot), draggable: true, hitChildren: false })
+  board.add(server)
+  rect(0, 0, 340, size * pitch, mint, { cornerRadius: 5 }, server)
+  label('SRV-01   /   2U', 20, 16, server, 'white')
+  server.on('drag.end', () => {
+    const bottom = server.y + size * pitch
+    const start = 1 + Math.round((base - bottom) / pitch)
+    const end = start + size - 1
+    // 一起检查上下边界和整段占用。
+    const valid = start >= 1 && end <= 10 && !(start <= 6 && end >= 6)
+    if (valid) slot = start
+    server.set({ x: 160, y: top(slot) })
+    say((valid ? '已安装' : '冲突或越界') + ' · U' + slot)
+  })
+</script>
+</html>

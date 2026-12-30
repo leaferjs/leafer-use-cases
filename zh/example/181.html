@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>塔防地图路线试跑</title>
+<style>
+  body { margin: 24px; color: #233b35; background: #e8f0e8; font: 16px/1.5 system-ui,sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 }
+  button { font: inherit; color: inherit; background: white; padding: 4px 9px; border: 1px solid #688275; border-radius: 6px }
+  .map { overflow: auto; background: #f2f6e8; border-radius: 8px }
+  #stage { width: 660px; height: 284px; touch-action: none }
+  output { display: block; margin-top: 8px }
+</style>
+<main>
+  <p>拖动白色转向点改路线，拖动里程滑块检查单位位置。</p>
+  <div class="controls">
+    <button id="play" type="button">试跑</button><button id="reset" type="button">回到入口</button>
+    <label for="distance">里程</label><input id="distance" type="range" min="0" step="1" value="0">
+  </div>
+  <div class="map"><div id="stage" aria-label="塔防地图路线试跑"></div></div>
+  <output id="status" aria-live="off"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 提供路线绘制与转向点编辑 -->
+<script src="https://unpkg.com/@leafer-in/motion-path@2.3.6/dist/motion-path.min.js"></script>
+<!-- @leafer-in/motion-path 按路径长度查询位置 -->
+<script>
+  const { App, Line, Ellipse, Rect, Text } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'), editor: { multipleSelect: false, boxSelect: false, keyEvent: false,
+      resizeable: false, rotateable: false, skewable: false }
+  })
+  const start = [54, 192]
+  const end = [599, 83]
+  const bends = [[216,192], [216,83], [435,83]]
+  const speed = 120
+  let traveled = 0
+  let total = 0
+  let frame = null
+  app.tree.add([
+    new Rect({ x: 275, y: 116, width: 142, height: 108, cornerRadius: 24, fill: '#c3d8bf' }),
+    new Rect({ x: 457, y: 158, width: 136, height: 77, cornerRadius: 24, fill: '#dce4bd' }),
+    new Text({ x: 26, y: 225, text: '入口', fill: '#35554b' }),
+    new Text({ x: 572, y: 36, text: '出口', fill: '#35554b' })
+  ])
+  const road = new Line({ stroke: '#829880', strokeWidth: 24, strokeJoin: 'round', motionPath: true })
+  const walker = new Ellipse({
+    width: 23, height: 23, around: 'center', fill: '#d64f37', stroke: '#fff', strokeWidth: 2,
+    hittable: false
+  })
+  app.tree.add([road, walker])
+  const handles = bends.map(([x,y]) => {
+    const handle = new Ellipse({
+      x, y, width: 13, height: 13, around: 'center', fill: '#fff',
+      stroke: '#375d50', strokeWidth: 2, editable: 'single'
+    })
+    app.tree.add(handle)
+    return handle
+  })
+
+  function show(distance) {
+    traveled = Math.max(0, Math.min(total, distance))
+    // 里程是自入口累计的距离，插件会跨越折线各段寻找坐标。
+    const { x, y } = road.getMotionPoint(traveled)
+    walker.set({ x, y })
+    $('distance').value = traveled
+    $('status').textContent = traveled === total ? '已到出口。' : `已移动 ${traveled.toFixed(0)} / ${total.toFixed(0)} px`
+  }
+  function rebuild() {
+    road.points = [...start, ...handles.flatMap(({ x, y }) => [x,y]), ...end]
+    total = road.getMotionTotal()
+    $('distance').max = Math.ceil(total)
+    show(traveled)
+  }
+  function pause() {
+    if (frame !== null) cancelAnimationFrame(frame)
+    frame = null
+    $('play').textContent = '试跑'
+  }
+  function play() {
+    if (traveled === total) show(0)
+    const origin = performance.now() - traveled * 1000 / speed
+    $('play').textContent = '暂停'
+    function tick(now) {
+      show((now - origin) * speed / 1000)
+      if (traveled < total) frame = requestAnimationFrame(tick)
+      else pause()
+    }
+    frame = requestAnimationFrame(tick)
+  }
+  app.editor.on('editor.move', () => { pause(); rebuild() })
+  $('distance').oninput = () => { pause(); show(Number($('distance').value)) }
+  $('play').onclick = () => frame === null ? play() : pause()
+  $('reset').onclick = () => { pause(); show(0) }
+  rebuild()
+</script>
+</html>

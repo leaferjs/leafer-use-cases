@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preview business card bleed and safe areas at print dimensions</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">Check trim risk</button>
+<button type="button" id="b1">Trim preview</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and graphics editor -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new U.App({ view: $("stage"), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const A = "#ffb754"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const mm=5,w=90*mm,h=54*mm,bleed=3*mm,safe=4*mm
+  const x=105,y=45
+  const art=add(new U.Group())
+  const mask=rect(x,y,w,h,'white',{visible:false,hittable:false},art)
+  rect(x-bleed,y-bleed,w+2*bleed,h+2*bleed,'#166373',{},art)
+  label('NORTH STUDIO',x+35,y+44,{fill:'white',fontSize:28},art)
+  const details=label('hello@example.com',x+35,y+169,{fill:'white',editable:'single',
+    hittable:true,editConfig:{rotateable:false,resizeable:false}},art)
+  const trim=rect(x,y,w,h,undefined,{stroke:'white',strokeWidth:2,hittable:false})
+  const guide=rect(x+safe,y+safe,w-2*safe,h-2*safe,undefined,
+    {stroke:A,strokeWidth:2,dashPattern:[6,5],hittable:false})
+  $('b0').onclick=()=>{
+    const b=details.getBounds('box','world')
+    const g=guide.getBounds('box','world')
+    const ok=b.x>=g.x&&b.y>=g.y&&b.x+b.width<=g.x+g.width&&b.y+b.height<=g.y+g.height
+    say(ok?'Contact line is inside the safe area':'Contact line crosses the safe guide')
+  }
+  let preview=false
+  $('b1').onclick=()=>{
+    // Reuse trim dimensions for masking and toggle guides separately.
+    preview=!preview
+    app.editor.cancel()
+    mask.set({visible:preview,mask:preview?'path':false})
+    details.editable=!preview
+    trim.visible=guide.visible=!preview
+    say(preview?'Trim preview active':'Showing bleed and safety guides')
+  }
+</script>
+</html>

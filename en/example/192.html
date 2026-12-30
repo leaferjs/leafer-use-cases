@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mixed-diameter bead layout</title>
+<style>
+  body { margin:24px;background:#eff2ed;color:#293c34;font:16px/1.5 system-ui,sans-serif }
+  main { max-width:540px;margin:auto }
+  .controls { display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 }
+  select { font:inherit;padding:4px }
+  .preview { overflow:auto;background:#fff;border-radius:8px }
+  #stage { width:540px;height:351px }
+  output { display:block;margin:8px 0 }
+</style>
+<main>
+  <div class="controls">
+    <label for="radius">Bead-center radius</label><select id="radius"><option value="26">26 mm</option><option value="20">20 mm</option></select>
+    <label for="diameter">Selected bead diameter (mm)</label><input id="diameter" type="range" min="10" max="24" value="12">
+  </div>
+  <div class="preview"><div id="stage" aria-label="Mixed-diameter bead layout"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor draws beads and provides selection feedback -->
+<script>
+  const { App, Ellipse }=LeaferUI
+  const $=id=>document.getElementById(id)
+  const app=new App({
+    view:$('stage'),editor:{multipleSelect:false,boxSelect:false,moveable:false,
+      resizeable:false,rotateable:false,skewable:false}
+  })
+  const center={x:270,y:175}, pxPerMm=4, gap=1
+  const sizes=[12,20,12,23,12,20,12,23]
+  const colors=['#73a597','#d3a66d','#a77a98','#4b7b77']
+  const ring=new Ellipse({...center,around:'center',stroke:'#a6b7af',dashPattern:[5,4]})
+  app.tree.add(ring)
+  const beads=sizes.map((_,i)=>{
+    const node=new Ellipse({around:'center',editable:'single',fill:colors[i%colors.length],stroke:'#fff',strokeWidth:2})
+    app.tree.add(node)
+    return node
+  })
+  let active=0
+
+  function layout() {
+    const r=Number($('radius').value)
+    ring.set({width:2*r*pxPerMm,height:2*r*pxPerMm})
+    // Check neighboring centers by chord length, including the last and first beads.
+    const angles=sizes.map((d,i)=>{
+      const chord=(d+sizes[(i+1)%sizes.length])/2+gap
+      return chord<=2*r ? 2*Math.asin(chord/(2*r)) : Infinity
+    })
+    const sum=angles.reduce((a,b)=>a+b,0)
+    const fits=sum<=2*Math.PI
+    beads.forEach(node=>node.visible=fits)
+    if(!fits){
+      app.editor.cancel()
+      $('status').textContent='This track cannot fit the beads and minimum gap. Increase the radius or reduce the selected bead.'
+      return
+    }
+    const extra=(2*Math.PI-sum)/beads.length
+    let angle=-Math.PI/2
+    beads.forEach((node,i)=>{
+      node.set({x:center.x+r*pxPerMm*Math.cos(angle),y:center.y+r*pxPerMm*Math.sin(angle),
+        width:sizes[i]*pxPerMm,height:sizes[i]*pxPerMm})
+      angle+=angles[i]+extra
+    })
+    $('status').textContent=`Bead ${active+1} is ${sizes[active]} mm · ${sizes.length} beads · Minimum gap ${gap} mm`
+  }
+  app.editor.on('editor.select',()=>{
+    const i=beads.indexOf(app.editor.element)
+    if(i<0)return
+    active=i
+    $('diameter').value=sizes[active]
+    layout()
+  })
+  $('diameter').oninput=()=>{sizes[active]=Number($('diameter').value);layout()}
+  $('radius').onchange=layout
+  layout()
+</script>
+</html>

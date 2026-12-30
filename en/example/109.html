@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Responsive factory dashboard</title>
+<style>
+  body { margin: 24px; background: #101927; color: #e2edf9; font: 16px system-ui }
+  button { padding: 8px 12px; cursor: pointer }
+  main { overflow: auto }
+  #view { width: 800px; height: 450px; background: #172638 }
+</style>
+<button id="wide">Landscape</button>
+<button id="tall">Portrait</button>
+<button id="add">Add machine</button>
+<button id="next">Next page</button>
+<p></p>
+<main><div id="view"></div></main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core with automatic container sizing -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script> <!-- @leafer-in/flow for wrapping machine cards -->
+<script>
+  const U = LeaferUI
+  const view = document.querySelector('#view')
+  const board = new U.Leafer({ view })
+  const gap = 12
+  const grid = new LeaferIN.flow.Flow({ x: gap, y: gap, gap, flow: 'x', flowWrap: true })
+  board.add(grid)
+  const machines = []
+  function append() {
+    const index = machines.length
+    machines.push({ id: 'M-' + String(index + 1).padStart(2, '0'), idle: index % 4 === 2 })
+  }
+  for (let i = 0; i < 12; i++) append()
+
+  let page = 0
+  let pages = 1
+  function layout() {
+    const { width, height } = board
+    if (!width || !height) return
+    const cols = Math.max(1, Math.floor((width - gap) / (180 + gap)))
+    const rows = Math.max(1, Math.floor((height - gap) / (130 + gap)))
+    const capacity = cols * rows
+    pages = Math.ceil(machines.length / capacity)
+    page = Math.min(page, pages - 1)
+    // Keep the same cell size even for a single card on the last page.
+    const w = Math.floor((width - (cols + 1) * gap) / cols)
+    const h = Math.floor((height - (rows + 1) * gap) / rows)
+    grid.removeAll()
+    grid.width = width - 2 * gap
+    const start = page * capacity
+    for (const item of machines.slice(start, start + capacity)) {
+      const box = new U.Box({ width: w, height: h, fill: '#284057', cornerRadius: 12 })
+      box.add(new U.Text({ text: item.id, x: 18, y: 16, fontSize: 24, fill: 'white' }))
+      box.add(new U.Text({ text: item.idle ? 'Idle' : 'Running', x: 18, y: h - 50,
+        fontSize: 20, fill: item.idle ? '#ffc876' : '#63e0b5' }))
+      grid.add(box)
+    }
+    document.querySelector('p').textContent =
+      cols + ' × ' + rows + '  ·  Page ' + (page + 1) + '/' + pages
+  }
+  board.on('resize', () => { page = 0; layout() })
+  function screenSize(width, height) {
+    view.style.width = width + 'px'
+    view.style.height = height + 'px'
+  }
+  document.querySelector('#wide').onclick = () => screenSize(800, 450)
+  document.querySelector('#tall').onclick = () => screenSize(450, 800)
+  document.querySelector('#add').onclick = () => { append(); layout() }
+  document.querySelector('#next').onclick = () => { page = (page + 1) % pages; layout() }
+  layout()
+</script>
+</html>

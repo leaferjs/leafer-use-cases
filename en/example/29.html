@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floor plan sensor locations</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eef2f6; color: #172b3d; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 650px; margin: auto }
+  h1 { font-size: 24px; margin: 0 0 10px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px }
+  button, input, textarea, select { font: inherit }
+  button { color: inherit; background: #fff; border: 1px solid #8298a7; border-radius: 6px; padding: 5px 10px; cursor: pointer }
+  .preview { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 650px; height: 320px }
+
+</style>
+<main>
+  <h1>Floor plan sensor locations</h1>
+  <div class="controls">
+    <label><input id="edit" type="checkbox"> Layout mode</label><button id="reset">Reset locations</button>
+    <span>Click a sensor to inspect it, or drag it in layout mode.</span>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script src="https://unpkg.com/@leafer-in/editor@2.3.6/dist/editor.min.js"></script> <!-- @leafer-in/editor graphic editor for selection and transforms -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script> <!-- @leafer-in/resize element resizing support used by the plugins -->
+<script>
+  const { App, Box, Group, Rect, Text, PointerEvent: Pointer } = LeaferUI
+  const { EditorMoveEvent } = LeaferIN.editor
+  const status = document.querySelector('#status')
+  const edit = document.querySelector('#edit')
+  const width = 582
+  const height = 252
+  const marker = { width: 58, height: 28 }
+  const app = new App({ view: document.querySelector('#stage'), editor: {
+    multipleSelect: false, resizeable: false, rotateable: false, skewable: false,
+    beforeMove({ target, x, y }) {
+      // Constrain the entire marker so it remains clickable near an edge.
+      return {
+        x: clamp(target.x + x, width - marker.width) - target.x,
+        y: clamp(target.y + y, height - marker.height) - target.y
+      }
+    }
+  } })
+  const clamp = (value, limit) => Math.max(0, Math.min(value, limit))
+  // Sensors and rooms share a floor group and use its origin.
+  const floor = new Group({ x: 33, y: 31 })
+  app.tree.add(floor)
+  floor.add(new Rect({ width, height, fill: '#dce8ef', stroke: '#45667b', strokeWidth: 2 }))
+  for (const [x, y, w, h, name] of [
+    [12, 12, 181, 228, 'Meeting room'], [203, 12, 365, 139, 'Open office'],
+    [203, 161, 365, 79, 'Utility']
+  ]) {
+    floor.add(new Rect({ x, y, width: w, height: h, fill: '#f5fafc', stroke: '#96aebc', strokeWidth: 1 }))
+    floor.add(new Text({ x: x + 9, y: y + 9, text: name, fill: '#2a4d61', fontSize: 14 }))
+  }
+
+  const sensors = [
+    { id: 'T-101', x: 68, y: 103, reading: '23.6 °C', alarm: false },
+    { id: 'CO₂-102', x: 315, y: 71, reading: '1180 ppm', alarm: true },
+    { id: 'RH-103', x: 347, y: 199, reading: '48% RH', alarm: false }
+  ]
+  let active
+
+  function inspect(item) {
+    active = item
+    status.textContent = item.id + ' · ' + item.reading + ' · ' +
+      (item.alarm ? 'Above threshold' : 'Normal') + ' · (' +
+      Math.round(item.box.x) + ', ' + Math.round(item.box.y) + ')'
+  }
+
+  for (const sensor of sensors) {
+    const box = new Box({ ...marker, x: sensor.x, y: sensor.y, cornerRadius: 8,
+      fill: sensor.alarm ? '#a94a28' : '#216b83', cursor: 'pointer', hitChildren: false })
+    box.add(new Text({ width: marker.width, height: marker.height, text: sensor.id,
+      textAlign: 'center', verticalAlign: 'middle', fill: '#fff', fontSize: 11 }))
+    floor.add(box)
+    sensor.box = box
+    box.on(Pointer.TAP, () => inspect(sensor))
+  }
+
+  edit.onchange = () => {
+    app.editor.cancel()
+    sensors.forEach(({ box }) => {
+      box.editable = edit.checked
+      box.cursor = edit.checked ? 'move' : 'pointer'
+    })
+  }
+
+  app.editor.on(EditorMoveEvent.MOVE, () => {
+    const sensor = sensors.find(({ box }) => box === app.editor.element)
+    if (sensor) inspect(sensor)
+  })
+
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    sensors.forEach(({ box, x, y }) => box.set({ x, y }))
+    inspect(active)
+  }
+  inspect(sensors[0])
+</script>
+</html>

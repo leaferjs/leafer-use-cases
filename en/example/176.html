@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Battery storage status cards</title>
+<style>
+  body { margin: 24px; background: #eef2f7; color: #293b53; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; gap: 8px; align-items: center; margin-bottom: 12px }
+  select { font: inherit; padding: 4px 8px; color: inherit }
+  .cards { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 660px; height: 218px }
+  output { display: block; margin-top: 10px }
+</style>
+<main>
+  <div class="controls">
+    <label for="snapshot">Sample snapshot</label>
+    <select id="snapshot"><option value="first">10:00:00</option><option value="second">10:00:30</option></select>
+  </div>
+  <div class="cards"><div id="stage" aria-label="Battery storage status cards"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui core draws the unit cards and status labels -->
+<script src="https://unpkg.com/@leafer-in/state@2.3.6/dist/state.min.js"></script>
+<!-- @leafer-in/state outlines the selected card -->
+<script>
+  const { Leafer: Monitor, Rect, Text, PointerEvent: CardPointer } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new Monitor({ view: $('stage') })
+  const deadband = 2
+  const staleAfter = 15
+  const ids = ['B-01', 'B-02', 'B-03']
+  // Each sample contains active power in kW and age in seconds. Positive means charging in this demo.
+  const snapshots = {
+    first: [[68, 2], [-41, 4], [1.1, 1]],
+    second: [[-28, 2], [36, 19], [2, 2]]
+  }
+  const states = {
+    charge: { fill: '#d5eee5', label: 'Charging' },
+    discharge: { fill: '#f9dfbe', label: 'Discharging' },
+    standby: { fill: '#dde9f6', label: 'Standby' },
+    unknown: { fill: '#e5e7eb', label: 'Unknown' }
+  }
+  const views = new Map()
+  let selected = ids[0]
+
+  function addLabel(x, y, text, fontSize) {
+    const node = new Text({ x, y, text, fontSize, fill: '#293b53', hittable: false })
+    board.add(node)
+    return node
+  }
+  ids.forEach((id, index) => {
+    const x = 14 + index * 216
+    const card = new Rect({
+      x, y: 22, width: 200, height: 166, cornerRadius: 9,
+      cursor: 'pointer', strokeWidth: 3, selectedStyle: { stroke: '#294968' }
+    })
+    board.add(card)
+    addLabel(x + 14, 40, id, 14)
+    const mode = addLabel(x + 14, 72, '', 24)
+    const reading = addLabel(x + 14, 119, '', 16)
+    views.set(id, { card, mode, reading })
+    card.on(CardPointer.TAP, () => { selected = id; render() })
+  })
+
+  function infer(power, age) {
+    // Check reading freshness before classifying the power against the deadband.
+    if (!Number.isFinite(power) || !Number.isFinite(age) || age > staleAfter) return 'unknown'
+    if (power > deadband) return 'charge'
+    if (power < -deadband) return 'discharge'
+    return 'standby'
+  }
+
+  function render() {
+    const snapshot = snapshots[$('snapshot').value]
+    ids.forEach((id, index) => {
+      const [power, age] = snapshot[index]
+      const state = infer(power, age)
+      const { fill, label } = states[state]
+      const { card, mode, reading } = views.get(id)
+      card.fill = fill
+      card.selected = id === selected
+      mode.text = label
+      const formatted = Number.isFinite(power) ? `${power > 0 ? '+' : ''}${power.toFixed(1)} kW` : '—'
+      reading.text = state === 'unknown' ? 'No current reading' : formatted
+      if (id === selected) $('status').textContent = `${id} · ${label} · Sample ${formatted} · Age ${age} s`
+    })
+  }
+  $('snapshot').onchange = render
+  render()
+</script>
+</html>

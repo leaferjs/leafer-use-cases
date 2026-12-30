@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>实体关系浏览器</title>
+<style>
+  body { margin:24px; font:16px sans-serif; color:#243552 }
+  #view { width:720px; height:400px; background:#edf3fa }
+  button { padding:8px 14px; margin:12px 6px 0 0 }
+</style>
+<p>拖动右侧机构，点关系标签查看来源。</p>
+<div id="view"></div>
+<button id="filter">仅看授权</button><button id="all">显示全部</button>
+<output></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库与基础拖动 -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script> <!-- Linker 跟随实体端点 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 720, height: 400 })
+  function entity(x, text, draggable) {
+    const box = new U.Box({ x, y: 100, width: 160, height: 200, cornerRadius: 18,
+      fill: '#233853', draggable })
+    box.add(new U.Text({ text, y: 86, width: 160, textAlign: 'center',
+      fontSize: 18, fill: 'white', hittable: false }))
+    board.add(box)
+    return box
+  }
+  const author = entity(30, '林川', false)
+  const studio = entity(530, '微光工作室', true)
+  const output = document.querySelector('output')
+  // 模拟同一对实体之间的三条独立记录
+  const rows = [
+    ['r1', '创办', '#126954', '登记表'],
+    ['r2', '任职', '#335ebe', '成员名册'],
+    ['r3', '授权', '#a53e5b', '许可协议']
+  ]
+  const edges = rows.map(([id, text, color, source], i) => {
+    const ratio = (i + 1) / (rows.length + 1)
+    const line = new LeaferIN.linker.Linker({
+      startPoint: { id: author, point: { type: 'percent', x: 1, y: ratio } },
+      endPoint: { id: studio, point: { type: 'percent', x: 0, y: ratio } },
+      stroke: color, strokeWidth: 3, zIndex: -1
+    })
+    board.add(line)
+    const tag = new U.Box({ width: 112, height: 32, fill: color, cornerRadius: 16, cursor: 'pointer' })
+    tag.add(new U.Text({ text, y: 5, width: 112, textAlign: 'center', fontSize: 15,
+      fill: 'white', hittable: false }))
+    tag.on('tap', () => { output.textContent = id + ' · ' + source })
+    board.add(tag)
+    return { id, line, tag, ratio }
+  })
+  function place() {
+    // 保持左右布局，标签按两端中点定位
+    studio.x = Math.min(550, Math.max(410, studio.x))
+    studio.y = Math.min(190, Math.max(10, studio.y))
+    for (const { tag, ratio } of edges) {
+      tag.x = (author.x + author.width + studio.x) / 2 - 56
+      tag.y = (author.y + studio.y) / 2 + ratio * 200 - 16
+    }
+  }
+  studio.on('drag', place)
+  function filter(key) {
+    for (const edge of edges) edge.line.visible = edge.tag.visible = !key || edge.id === key
+    output.textContent = ''
+  }
+  document.querySelector('#filter').onclick = () => filter('r3')
+  document.querySelector('#all').onclick = () => filter(null)
+  place()
+</script>
+</html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace report fields to source columns in a lineage viewer</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">Clear highlight</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core canvas and shapes -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const line = (points, stroke, extra = {}, parent = board) =>
+      add(new U.Line({ points, stroke, strokeWidth: 3, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const rows=[
+    ['price','Price',34,54],['discount','Discount',34,126],['freight','Source freight',34,245],
+    ['minus','Subtract',256,90],['net','Net amount',482,90],['shipping','Shipping',482,245]
+  ]
+  const coords=new Map(rows.map(([id,name,x,y])=>[id,{x,y}]))
+  const edges=[['price','minus'],['discount','minus'],['minus','net'],['freight','shipping']].map(([from,to])=>{
+    const a=coords.get(from),b=coords.get(to)
+    return {from,to,shape:line([a.x+138,a.y+24,b.x,b.y+24],'#a4b7c3')}
+  })
+  const nodes=new Map(rows.map(([id,name,x,y])=>{
+    const card=rect(x,y,138,48,P,{cornerRadius:7,cursor:'pointer'})
+    label(name,x+12,y+11)
+    card.on(U.PointerEvent.TAP,()=>trace(id))
+    return [id,card]
+  }))
+  function trace(target){
+    const active=new Set(),seen=new Set()
+    function visit(id){
+      if(seen.has(id))return
+      seen.add(id)
+      // Follow only the links entering the current field.
+      for(const edge of edges)if(edge.to===id){active.add(edge);visit(edge.from)}
+    }
+    if(target)visit(target)
+    for(const [id,node] of nodes)node.fill=seen.has(id)?'#b6e5d7':P
+    edges.forEach(edge=>edge.shape.stroke=active.has(edge)?G:'#a4b7c3')
+    say('Highlighted edges: '+active.size)
+  }
+  $('b0').onclick=()=>trace(null)
+</script>
+</html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Single-line diagram layout</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eef2f6; color: #172b3d; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 620px; margin: auto }
+  h1 { font-size: 24px; margin: 0 0 10px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px }
+  button, input, textarea, select { font: inherit }
+  button { color: inherit; background: #fff; border: 1px solid #8298a7; border-radius: 6px; padding: 5px 10px; cursor: pointer }
+  .preview { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 620px; height: 330px }
+
+</style>
+<main>
+  <h1>Single-line diagram layout</h1>
+  <div class="controls">
+    <span>Drag the breaker near a busbar port.</span><button id="reset">Reset branch</button>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script src="https://unpkg.com/@leafer-in/editor@2.3.6/dist/editor.min.js"></script> <!-- @leafer-in/editor graphic editor for selection and transforms -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script> <!-- @leafer-in/resize element resizing support used by the plugins -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script> <!-- @leafer-in/linker keeps line endpoints bound to elements -->
+<script>
+  const { App, Rect, Ellipse, Line, Text } = LeaferUI
+  const { Linker } = LeaferIN.linker
+  const stage = document.querySelector('#stage')
+  const status = document.querySelector('#status')
+  const app = new App({ view: stage, editor: {
+    resizeable: false, rotateable: false, skewable: false, multipleSelect: false, keyEvent: false
+  } })
+  const tree = app.tree
+  const stroke = '#244b67'
+  tree.add(new Text({ x: 66, y: 24, text: 'Busbar B1', fill: stroke, fontSize: 16 }))
+  tree.add(new Line({ points: [68, 68, 552, 68], stroke, strokeWidth: 5 }))
+  const ports = [144, 308, 472].map((x, index) => {
+    const id = 'B1-' + (index + 1)
+    const dot = new Ellipse({ id, x: x - 6, y: 62, width: 12, height: 12, fill: '#7598b0' })
+    tree.add(dot)
+    tree.add(new Text({ x: x + 9, y: 78, text: id, fill: stroke, fontSize: 12 }))
+    return { id, x, dot }
+  })
+
+  const initial = { x: 252, y: 174 }
+  const breaker = new Rect({ id: 'switch', ...initial, width: 42, height: 34,
+    fill: '#edb660', stroke, strokeWidth: 2, editable: true, cursor: 'move' })
+  const load = new Rect({ id: 'feeder', x: 278, y: 260, width: 60, height: 26,
+    fill: '#dbe9f2', stroke, strokeWidth: 2 })
+  tree.add(breaker)
+  tree.add(load)
+  tree.add(new Text({ x: 350, y: 263, text: 'Feeder F1', fill: stroke, fontSize: 14 }))
+
+  function connect(from, to, start, end) {
+    const wire = new Linker({ startPoint: { id: from, point: start, direction: start },
+      endPoint: { id: to, point: end, direction: end },
+      lineType: 'straight', stroke, strokeWidth: 2, hittable: false })
+    tree.add(wire)
+    return wire
+  }
+  connect('switch', 'feeder', 'bottom', 'top')
+
+  let portId = null
+  let incoming
+  function setPort(port) {
+    // Use Linker for geometry and the port ID for connectivity.
+    if (incoming) tree.remove(incoming)
+    portId = port?.id ?? null
+    if (port) {
+      breaker.set({ x: port.x - breaker.width / 2, y: 109 })
+      incoming = connect(port.id, 'switch', 'bottom', 'top')
+    } else {
+      incoming = null
+    }
+    ports.forEach(({ id, dot }) => { dot.fill = id === portId ? '#1b9979' : '#7598b0' })
+    status.textContent = portId ? 'Branch connected to port ' + portId : 'Branch disconnected'
+  }
+
+  let moved = false
+  app.editor.on(LeaferIN.editor.EditorMoveEvent.MOVE, () => { moved = true })
+  window.addEventListener('pointerup', () => {
+    requestAnimationFrame(() => {
+      if (!moved) return
+      moved = false
+      // Claim the nearest port on release so dragging does not repeatedly change topology.
+      const center = breaker.x + breaker.width / 2
+      const nearest = ports.reduce((a, b) =>
+        Math.abs(a.x - center) <= Math.abs(b.x - center) ? a : b)
+      setPort(Math.hypot(nearest.x - center, 109 - breaker.y) <= 32 ? nearest : null)
+    })
+  })
+  window.addEventListener('pointercancel', () => {
+    if (!moved) return
+    moved = false
+    setPort(ports.find(port => port.id === portId))
+  })
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    breaker.set(initial)
+    setPort(null)
+  }
+  setPort(null)
+</script>
+</html>

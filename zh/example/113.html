@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>仓库坐标标定</title>
+<style>
+  body { margin: 24px; color: #163654; background: #edf3f6; font: 16px system-ui }
+  button { padding: 8px 14px; margin: 4px; cursor: pointer }
+  main { overflow: auto }
+</style>
+<h2>一号仓 · 模拟定位</h2>
+<main><div id="view"></div></main>
+<button id="origin">原点</button>
+<button id="dock">装卸位</button>
+<button id="scale">切换比例</button>
+<button id="bad">越界样本</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供分组和坐标转换 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 640, height: 380 })
+  const plan = new U.Group({ x: 60, y: 40 })
+  board.add(plan)
+  plan.add(new U.Rect({ width: 520, height: 300, fill: 'white', stroke: '#748da0' }))
+  for (const x of [60, 180, 300]) {
+    plan.add(new U.Rect({ x, y: 60, width: 60, height: 180, fill: '#c5d4dd' }))
+  }
+  plan.add(new U.Rect({ x: 410, y: 50, width: 60, height: 60, fill: '#a1e7c7' }))
+  plan.add(new U.Text({ x: 8, y: 266, text: '原点', fontSize: 16, fill: '#163654' }))
+
+  // 车辆位于独立覆盖层，缩小底图时保持圆点大小。
+  const marker = new U.Ellipse({ width: 20, height: 20, fill: '#ed673e' })
+  board.add(marker)
+  const info = document.querySelector('pre')
+  let sample = [0, 0]
+  function draw() {
+    const [east, north] = sample
+    if (![east, north].every(Number.isFinite) ||
+        east < 0 || east > 26 || north < 0 || north > 15) {
+      marker.visible = false
+      info.textContent = '位置无效，已隐藏车辆'
+      return
+    }
+    // 米转底图像素，再由底图内部坐标转到画布世界坐标。
+    const local = { x: east * 20, y: 300 - north * 20 }
+    const world = plan.getWorldPoint(local)
+    marker.set({ visible: true, x: world.x - 10, y: world.y - 10 })
+    info.textContent = '现场 (m) ' + sample.join(', ') +
+      '\n底图 (px) ' + [local.x, local.y].join(', ') +
+      '\n画布 (px) ' + [world.x, world.y].join(', ')
+  }
+  function receive(east, north) {
+    sample = [east, north]
+    draw()
+  }
+  document.querySelector('#origin').onclick = () => receive(0, 0)
+  document.querySelector('#dock').onclick = () => receive(22, 11)
+  document.querySelector('#bad').onclick = () => receive(27, 11)
+  document.querySelector('#scale').onclick = () => {
+    const k = plan.scaleX === 1 ? 0.5 : 1
+    plan.set({ scaleX: k, scaleY: k })
+    draw()
+  }
+  draw()
+</script>
+</html>

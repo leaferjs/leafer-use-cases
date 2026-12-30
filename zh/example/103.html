@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>海报标题试排</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; color: #163838; background: #eff2ed }
+  textarea { display: block; width: 440px; max-width: 95%; font: inherit }
+  button { padding: 8px 12px; margin: 10px 4px 0 0; cursor: pointer }
+  main { overflow: auto }
+</style>
+<textarea rows="3" aria-label="标题"></textarea>
+<button id="long">长标题</button>
+<button id="short">短标题</button>
+<button id="apply">试排</button>
+<p id="status" aria-live="polite"></p>
+<main><div id="view"></div></main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责文字换行、测量和海报绘制 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 480, height: 350, fill: '#123e40' })
+  const style = { width: 416, fontFamily: 'Arial', fontWeight: 'bold', textWrap: 'break' }
+  const title = new U.Text({ ...style, x: 32, y: 24, fill: '#fff5d8' })
+  board.add(title)
+  board.add(new U.Rect({ x: 32, y: 170, width: 416, height: 2, fill: '#bbdbb4' }))
+  board.add(new U.Text({ x: 32, y: 196, text: '周六  08:30', fontSize: 24, fill: '#bbdbb4' }))
+  for (const x of [260, 325, 390]) {
+    board.add(new U.Ellipse({ x, y: 210, width: 120, height: 180, fill: '#dadd71', stroke: '#123e40', strokeWidth: 3 }))
+  }
+
+  const input = document.querySelector('textarea')
+  const statusLine = document.querySelector('#status')
+  // 测量元素不加入画布，失败的候选不会覆盖上一版。
+  const probe = new U.Text(style)
+  function fit() {
+    const text = input.value.trim()
+    if (!text) {
+      statusLine.textContent = '请输入标题'
+      return
+    }
+    for (let fontSize = 52; fontSize >= 24; fontSize--) {
+      const lineHeight = Math.ceil(fontSize * 1.2)
+      const candidate = { text, fontSize, lineHeight }
+      probe.set(candidate)
+      const height = probe.getBounds('box', 'local').height
+      // 每个字号都有自己的两行高度上限。
+      if (height <= 2 * lineHeight) {
+        title.set(candidate)
+        statusLine.textContent = fontSize + ' px · ' + Math.round(height / lineHeight) + ' 行'
+        return
+      }
+    }
+    statusLine.textContent = '超过两行，请精简标题。已保留上一版。'
+  }
+
+  function preview(text) {
+    input.value = text
+    fit()
+  }
+  document.querySelector('#apply').onclick = fit
+  document.querySelector('#long').onclick = () => preview('沿着清晨的河岸寻找城市里第一批醒来的鸟儿')
+  document.querySelector('#short').onclick = () => preview('河岸观鸟')
+  preview('河岸观鸟')
+</script>
+</html>

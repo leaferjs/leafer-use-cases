@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dialogue portrait and name layout</title>
+<style>
+  body{margin:24px;background:#e9eef2;color:#273d56;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:620px;margin:auto}
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+  button,select{font:inherit;padding:4px 8px}
+  .preview{overflow:auto;background:#dbe7ec;border-radius:8px}
+  #stage{width:620px;height:258px}
+  output{display:block;margin-top:8px}
+</style>
+<main>
+  <p>Switch lines or widths. Double-click a speaker name to edit it.</p>
+  <div class="controls">
+    <button id="next" type="button">Next line</button>
+    <label for="width">Dialogue width</label><select id="width">
+      <option value="560">560 px wide</option><option value="360">360 px narrow</option>
+    </select>
+  </div>
+  <div class="preview"><div id="stage" aria-label="Dialogue portrait and name layout"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor supplies canvas drawing and in-place text editing -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script>
+<!-- @leafer-in/resize provides sizing for Flow -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script>
+<!-- @leafer-in/flow maintains the gap between the portrait and name -->
+<script>
+  const {App,Box,Rect,Text,Ellipse}=LeaferUI
+  const {Flow}=LeaferIN.flow
+  const $=id=>document.getElementById(id)
+  const app=new App({view:$('stage'),editor:{multipleSelect:false,boxSelect:false,
+    moveable:false,resizeable:false,rotateable:false,skewable:false}})
+  const actors={
+    lumi:{name:'Lumi',skin:'#f0bd88',jacket:'#648a7b'},
+    archive:{name:'North Harbor Archive Night Supervisor'}
+  }
+  const lines=[['lumi','The lights are still on at the bridge. Let’s ask the night crew.'],['archive','If you need the old harbor chart, the register is in the second drawer behind the door.'],['lumi','Thanks. We’ll put it back when we’re done.']]
+  let index=0
+  const panel=new Box({x:22,y:26,height:204,fill:'#f9f7ee',cornerRadius:14,stroke:'#6b8996'})
+  const header=new Flow({x:20,y:18,flow:'x',gap:16})
+  const avatar=new Box({width:66,height:66,fill:'#dae5e8',cornerRadius:8,overflow:'hide'})
+  const nameSlot=new Box({height:66})
+  const nameNode=new Text({y:18, height:33,fontSize:21,fontWeight:'bold',textWrap:'none',
+    textOverflow:'…',fill:'#273d56',editable:'single'})
+  const copy=new Text({x:20,y:102,height:82,fontSize:17,lineHeight:23,
+    textOverflow:'…',fill:'#273d56'})
+  nameSlot.add(nameNode)
+  header.add([avatar,nameSlot])
+  panel.add([header,copy])
+  app.tree.add(panel)
+
+  function portrait(actor){
+    for(const node of [...avatar.children])node.destroy()
+    if(!actor.skin){
+      avatar.add(new Text({y:15,width:66,text:'?',textAlign:'center',fontSize:25,fill:'#52707e'}))
+      return
+    }
+    avatar.add([
+      new Rect({width:66,height:66,fill:'#b8d6cf'}),
+      new Ellipse({x:10,y:38,width:46,height:38,fill:actor.jacket}),
+      new Ellipse({x:18,y:11,width:31,height:37,fill:actor.skin}),
+      new Ellipse({x:15,y:8,width:34,height:14,fill:'#30494f'})
+    ])
+  }
+  function render(){
+    const width=Number($('width').value)
+    const [id,dialogue]=lines[index]
+    const actor=actors[id]
+    panel.width=width
+    header.width=copy.width=width-40
+    // Reserve the portrait slot and give the name the remaining width after the gap.
+    nameSlot.width=header.width-66-16
+    nameNode.set({width:nameSlot.width,text:actor.name})
+    copy.text=dialogue
+    portrait(actor)
+    $('status').textContent=`Line ${index+1} · ${actor.name} · ${actor.skin?'Portrait available':'Placeholder portrait'}`
+  }
+  app.editor.on('innerEditor.close',event=>{
+    if(event.editTarget!==nameNode)return
+    const actor=actors[lines[index][0]]
+    actor.name=nameNode.text.trim().replace(/[\r\n]+/g,' ')||actor.name
+    render()
+  })
+  $('next').onclick=()=>{
+    app.editor.closeInnerEditor()
+    index=(index+1)%lines.length
+    render()
+  }
+  $('width').onchange=()=>{app.editor.closeInnerEditor();render()}
+  render()
+</script>
+</html>

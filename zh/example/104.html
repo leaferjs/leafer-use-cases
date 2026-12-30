@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>台词与角色入场</title>
+<style>
+  body { margin: 24px; font: 17px system-ui; background: #171e36; color: #f2e8cd }
+  button { padding: 8px 16px; cursor: pointer }
+  input { width: 300px; vertical-align: middle }
+  main { overflow: auto }
+</style>
+<h2>深夜电台 · 无声预演</h2>
+<main><div id="view"></div></main>
+<p id="line"></p>
+<button id="play">播放</button>
+<input type="range" aria-label="时间" min="0" max="6000" step="1" value="0">
+<output></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，绘制角色分组 -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- @leafer-in/animate 补间和时间定位 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 500, height: 218, fill: '#283356' })
+  const lines = [
+    { start: 500, who: 'A', text: '今晚的听众在哪里？' },
+    { start: 2500, who: 'B', text: '在最后一班渡轮上。' },
+    { start: 4500, who: 'A', text: '那就把这首诗送给你。' }
+  ]
+  const actors = []
+  for (const [id, x, fill] of [['A', 60, '#ffc478'], ['B', 290, '#7cdacc']]) {
+    const node = new U.Group({ x, y: 105, opacity: 0 })
+    node.add(new U.Rect({ width: 150, height: 140, cornerRadius: 52, fill }))
+    for (const eye of [42, 92]) {
+      node.add(new U.Ellipse({ x: eye, y: 44, width: 14, height: 22, fill: '#182441' }))
+    }
+    node.add(new U.Text({ x: 65, y: 90, text: id, fontSize: 24, fill: '#182441' }))
+    board.add(node)
+    // 只取首次发言，后续台词不重复入场。
+    const start = lines.find(line => line.who === id).start
+    const motion = node.animate({ y: 45, opacity: 1 },
+      { duration: 0.6, easing: 'linear', autoplay: false })
+    actors.push({ node, start, motion })
+  }
+
+  const slider = document.querySelector('input')
+  const play = document.querySelector('#play')
+  const end = Number(slider.max)
+  let frame = null
+  function draw(ms) {
+    for (const actor of actors) {
+      // 将全片毫秒换算成每个角色的局部秒数。
+      const elapsed = Math.min(600, Math.max(0, ms - actor.start))
+      actor.motion.seek(elapsed / 1000)
+    }
+    const line = lines.filter(item => item.start <= ms).at(-1)
+    document.querySelector('#line').textContent = line ? line.who + ' · ' + line.text : '等待开播'
+    slider.value = ms
+    document.querySelector('output').textContent = ms + ' ms'
+  }
+  function pause() {
+    cancelAnimationFrame(frame)
+    frame = null
+    play.textContent = '播放'
+  }
+  slider.oninput = () => {
+    pause()
+    draw(Number(slider.value))
+  }
+  play.onclick = () => {
+    if (frame !== null) return pause()
+    const offset = Number(slider.value) === end ? 0 : Number(slider.value)
+    const origin = performance.now() - offset
+    play.textContent = '暂停'
+    function tick() {
+      const ms = Math.min(end, Math.round(performance.now() - origin))
+      draw(ms)
+      if (ms === end) pause()
+      else frame = requestAnimationFrame(tick)
+    }
+    tick()
+  }
+  draw(0)
+</script>
+</html>

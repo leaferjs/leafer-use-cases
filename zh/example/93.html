@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拼豆图纸怎么把量化后的像素转换成色号格和用量？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">聚焦 B2</button>
+<button type="button" id="b1">全部颜色</button>
+<button type="button" id="b2">切换色号</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const A = "#ffb754"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const palette={A:['A1','#e5e7dc'],B:['B2','#d69788'],C:['C3','#8cb7b3'],D:['D4','#f1c879']}
+  const pattern=[
+    '..........','AAAAAAAAAA','ABCCCCCCBA','ACBCCDCBCA',
+    'ACCBCCBCCA','ACCCBBCCCA','ACCCCCCCCA','AAAAAAAAAA'
+  ]
+  const counts=new Map(),drawn=[]
+  pattern.forEach((row,y)=>Array.from(row).forEach((key,x)=>{
+    if(!palette[key])return
+    counts.set(key,(counts.get(key)||0)+1)
+    const [code,fill]=palette[key],px=53+x*34,py=42+y*34
+    const cell=rect(px,py,33,33,fill,{cornerRadius:5})
+    const mark=label(code,px+7,py+7,{fontSize:12})
+    drawn.push({key,cell,mark})
+  }))
+  Object.entries(palette).forEach(([key,[code,color]],i)=>{
+    rect(454,78+i*51,27,27,color,{cornerRadius:5})
+    label(code+' × '+(counts.get(key)||0),494,79+i*51)
+  })
+  let focus=null,show=true
+  function render(){
+    // 显示选项不影响图纸与材料用量。
+    drawn.forEach(({key,cell,mark})=>{cell.opacity=focus&&key!==focus?0.17:1;mark.visible=show&&(!focus||key===focus)})
+    say('总用量：'+drawn.length)
+  }
+  $('b0').onclick=()=>{focus='B';render()}
+  $('b1').onclick=()=>{focus=null;render()}
+  $('b2').onclick=()=>{show=!show;render()}
+  render()
+</script>
+</html>

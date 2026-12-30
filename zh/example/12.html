@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>双链路拓扑监控</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #edf2f5; color: #233d4c; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 600px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #dce8ec }
+  #stage { width: 600px; height: 260px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>双链路拓扑监控</h1>
+  <div class="controls">
+    <label>链路 A <select id="a"><option value="up">在线</option><option value="down">断开</option></select></label>
+    <label>链路 B <select id="b"><option value="up">在线</option><option value="down">断开</option></select></label>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布与场景元素 -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script> <!-- @leafer-in/linker 连线插件，将端点绑定到节点 -->
+<script>
+  const { Leafer: LeaferCanvas, Box, Text } = LeaferUI
+  const { Linker } = LeaferIN.linker
+  const board = new LeaferCanvas({ view: document.querySelector('#stage'), type: 'design' })
+  const status = document.querySelector('#status')
+
+  function device(x, name, ports) {
+    const box = new Box({ x, y: 71, width: 172, height: 110, cornerRadius: 9,
+      fill: '#f8fcfd', stroke: '#527587', strokeWidth: 2, draggable: true, hitChildren: false })
+    box.add(new Text({ x: 14, y: 45, text: name, fontSize: 16, fill: '#233d4c' }))
+    box.add(new Text({ x: 14, y: 77, text: ports, fontSize: 13, fill: '#527587' }))
+    return box
+  }
+
+  const left = device(30, '汇聚交换机', 'P1 · P2')
+  const right = device(398, '楼层交换机', 'P3 · P4')
+  const wires = [
+    { id: 'a', from: 'P1', to: 'P3', position: 0.27 },
+    { id: 'b', from: 'P2', to: 'P4', position: 0.73 }
+  ]
+
+  for (const wire of wires) {
+    // 同一对设备用不同的端口坐标绑定两条线。
+    const y = wire.position
+    wire.line = new Linker({ lineType: 'straight',
+      startPoint: { id: left, point: { x: 1, y, type: 'percent' } },
+      endPoint: { id: right, point: { x: 0, y, type: 'percent' } }, strokeWidth: 4 })
+    wire.input = document.getElementById(wire.id)
+    wire.input.onchange = update
+    board.add(wire.line)
+    board.add(new Text({ x: 248, y: y * 110 + 42, fontSize: 14,
+      text: wire.from + ' ↔ ' + wire.to, fill: '#233d4c' }))
+  }
+  board.add(left)
+  board.add(right)
+
+  function update() {
+    // 独立更新每条物理链路的样式。
+    const availability = wires.map(wire => {
+      const up = wire.input.value === 'up'
+      wire.line.set({ stroke: up ? '#16756b' : '#b9513d', dashPattern: up ? [] : [8, 6] })
+      return up
+    })
+    const active = availability.filter(Boolean).length
+    status.textContent = ['无可用链路', '仅一条链路可用', '两条链路可用'][active] + ' · '
+      + wires.map(wire => wire.from + '↔' + wire.to + ' ' + wire.input.selectedOptions[0].text).join(' · ')
+  }
+  update()
+</script>
+</html>

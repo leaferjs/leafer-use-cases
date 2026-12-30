@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG 检索和引用链</title>
+<style>
+  body { margin: 24px; background: #edf1f6; color: #21354a; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 744px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0 }
+  button { font: inherit; padding: 5px 10px; background: #fff; color: inherit;
+    border: 1px solid #73849a; border-radius: 5px }
+  .preview { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 744px; height: 318px; touch-action: none }
+  output { display: block; margin: 8px 0 }
+</style>
+<main>
+  <div class="controls">
+    <button id="broken" type="button" aria-pressed="false">模拟缺失引用</button>
+    <span>虚线为检索命中，实线为答案引用。拖动任意候选片段可整理画布。</span>
+  </div>
+  <div class="preview"><div id="stage" aria-label="RAG 检索和引用链"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 包含主库、移动节点的图形编辑器和按 ID 查找元素的 find 插件 -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script>
+<!-- @leafer-in/linker 根据节点 ID 绑定连线端点 -->
+<script>
+  const { App, Box, Text } = LeaferUI
+  const { Linker } = LeaferIN.linker
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'),
+    editor: { multipleSelect: false, boxSelect: false, resizeable: false,
+      rotateable: false, skewable: false }
+  })
+  app.tree.cacheId = true
+
+  // 检索候选与答案里的引用分别由运行记录提供。
+  const chunks = [
+    { id: 'C-1', score: 0.91, excerpt: '前台开放至 22:00。' },
+    { id: 'C-2', score: 0.82, excerpt: '排练室钥匙须在当日 21:00 前归还。' },
+    { id: 'C-3', score: 0.74, excerpt: '排练室最早可提前七天预约。' }
+  ]
+  const chunksById = new Map(chunks.map(chunk => [chunk.id, chunk]))
+  const caseData = { questionId: 'Q-17', answerId: 'A-17', citationId: 'C-2' }
+
+  function makeBox(id, x, y, heading, text, fill, editable = false) {
+    const body = new Text({
+      x: 12, y: 36, width: 178, text, fontSize: 14, fill: '#21354a'
+    })
+    const node = new Box({
+      id, x, y, width: 202, height: 82, fill, cornerRadius: 8, editable, hitChildren: false,
+      children: [
+        new Text({ x: 12, y: 11, text: heading, fontSize: 13, fill: '#385878' }),
+        body
+      ]
+    })
+    app.tree.add(node)
+    return body
+  }
+
+  function connect(from, to, kind) {
+    const citation = kind === 'citation'
+    const line = new Linker({
+      startPoint: { id: from, point: 'right', direction: 'right' },
+      endPoint: { id: to, point: 'left', direction: 'left' },
+      lineType: 'curve', stroke: citation ? '#077e69' : '#8498af',
+      strokeWidth: citation ? 3 : 2, dashPattern: citation ? [] : [5, 5],
+      zIndex: -1, hittable: false
+    })
+    app.tree.add(line)
+    return line
+  }
+
+  makeBox(caseData.questionId, 20, 121, '问题 · Q-17', '排练室钥匙最晚几点归还？', '#e7eff9')
+  chunks.forEach((chunk, index) => {
+    makeBox(chunk.id, 270, 18 + index * 98,
+      `${chunk.id} · 检索分数 ${chunk.score.toFixed(2)}`, chunk.excerpt, '#e8edf3', true)
+    connect(caseData.questionId, chunk.id, 'retrieval')
+  })
+  const answer = makeBox(caseData.answerId, 520, 121, '答案 · A-17', '', '#d9f1e9')
+  let citationLine = null
+
+  function showCitation() {
+    const { citationId, answerId } = caseData
+    const chunk = chunksById.get(citationId)
+    answer.text = `当日 21:00 前归还。 [${citationId}]`
+    if (citationLine) citationLine.destroy()
+    // 本次运行没有对应片段时，保留引用 ID 和错误提示。
+    citationLine = chunk ? connect(chunk.id, answerId, 'citation') : null
+    $('status').textContent = chunk
+      ? `引用已解析：${chunk.id} · ${chunk.excerpt}`
+      : `引用 ${citationId} 在本次候选中找不到。请检查原始引用和检索运行。`
+  }
+  $('broken').onclick = () => {
+    const broken = caseData.citationId === 'C-2'
+    caseData.citationId = broken ? 'C-9' : 'C-2'
+    $('broken').setAttribute('aria-pressed', broken)
+    showCitation()
+  }
+  showCitation()
+</script>
+</html>

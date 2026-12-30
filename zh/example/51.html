@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>可视化表单设计器怎么切换单双列？用 LeaferJS Flow 保留字段顺序</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">切换列数</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 画布与图形 -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script> <!-- @leafer-in/flow -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script> <!-- @leafer-in/resize -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const board = new U.Leafer({ view: $('stage') })
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  const fields = ['姓名 · 林', '城市 · 苏州', '联系人 · 周',
+    '人数 · 2', '场次 · 上午']
+  const flow = new LeaferIN.flow.Flow({
+    x: 40, y: 24, width: 580, flow: 'x', flowWrap: true, gap: 12
+  })
+  board.add(flow)
+  const boxes = fields.map((value, i) => {
+    const field = new U.Group()
+    flow.add(field)
+    const box = rect(0, 0, 284, 54, i % 2 ? mint : ink, { cornerRadius: 8 }, field)
+    label((i + 1) + '   ' + value, 16, 14, field, 'white')
+    return box
+  })
+  let columns = 2
+  $('b0').onclick = () => {
+    columns = 3 - columns
+    // 只改占用宽度，保留原有节点顺序。
+    const width = (580 - (columns - 1) * 12) / columns
+    boxes.forEach(box => box.width = width)
+    say('列数 ' + columns)
+  }
+</script>
+</html>

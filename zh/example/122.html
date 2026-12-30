@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>岗位卡布局</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; color: #173650; background: #edf3f6 }
+  main { overflow: auto }
+  button { padding: 8px 12px; margin-right: 6px; cursor: pointer }
+</style>
+<h2>产品中心 · 汇报关系</h2>
+<main><div id="view"></div></main>
+<button id="add">增设调研岗</button>
+<button id="remove">撤回增设</button>
+<button id="cycle">模拟循环汇报</button>
+<p></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，绘制岗位卡和汇报线 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 760, height: 340 })
+  const posts = [
+    ['lead', '中心负责人', null],
+    ['ux', '设计主管', 'lead'], ['dev', '研发主管', 'lead'],
+    ['ui', '界面设计', 'ux'], ['web', '前端开发', 'dev'], ['api', '接口开发', 'dev']
+  ]
+  const w = 156, h = 62, gap = 24
+  function render(data) {
+    const info = document.querySelector('p')
+    const map = new Map(data.map(([id, name]) => [id, { name, children: [] }]))
+    for (const [id, , parent] of data) {
+      if (parent) map.get(parent).children.push(map.get(id))
+    }
+    // 每个岗位只有一个上级。从已知根岗位检查能否覆盖全表。
+    const root = map.get('lead')
+    const seen = new Set()
+    function measure(node) {
+      if (seen.has(node)) return 0
+      seen.add(node)
+      const widths = node.children.map(measure)
+      node.span = widths.length ? widths.reduce((a, b) => a + b, 0) + gap * (widths.length - 1) : w
+      return node.span
+    }
+    measure(root)
+    if (seen.size !== data.length || data.find(r => r[0] === 'lead')[2]) {
+      info.textContent = '汇报关系存在循环或断开，已保留上次布局'
+      return
+    }
+    board.removeAll()
+    board.width = Math.max(760, root.span + 32)
+    function place(node, left, depth) {
+      const center = left + node.span / 2
+      const y = 12 + depth * 122
+      const box = new U.Box({ x: center - w / 2, y, width: w, height: h,
+        fill: depth ? '#ffffff' : '#184a57', cornerRadius: 10 })
+      box.add(new U.Text({ x: 12, y: 19, text: node.name, fontSize: 16,
+        fill: depth ? '#173650' : 'white' }))
+      board.add(box)
+      // 子树按各自需要的宽度依次占位。
+      let cursor = left
+      for (const child of node.children) {
+        const target = cursor + child.span / 2
+        board.add(new U.Line({ points: [center, y + h, center, y + 92,
+          target, y + 92, target, y + 122], stroke: '#668596', strokeWidth: 2 }))
+        place(child, cursor, depth + 1)
+        cursor += child.span + gap
+      }
+    }
+    place(root, (board.width - root.span) / 2, 0)
+    info.textContent = '岗位数 ' + data.length + ' · 布局宽度 ' + root.span
+  }
+  document.querySelector('#add').onclick = () => render([...posts, ['research', '用户调研', 'ux']])
+  document.querySelector('#remove').onclick = () => render(posts)
+  document.querySelector('#cycle').onclick = () => render(posts.map(
+    row => row[0] === 'ux' ? ['ux', row[1], 'ui'] : row))
+  render(posts)
+</script>
+</html>

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>表单字段嵌套插入</title>
+<style>
+  body { margin: 24px; background: #eef2f7; color: #253b52; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .canvas { overflow: auto; border-radius: 8px; background: #fff }
+  #stage { width: 660px; height: 442px; touch-action: none }
+  output { display: block; margin-top: 8px }
+</style>
+<main>
+  <p>把左侧邮编字段拖进表单，松手前观察绿色插入线。</p>
+  <div class="canvas"><div id="stage" aria-label="表单字段嵌套插入"></div></div>
+  <output id="status" aria-live="polite">试着把邮编放在配送地址的街道和城市之间。</output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 提供画布字段的选中和拖动，核心事件提供指针坐标 -->
+<script>
+  const { App, Rect, Box, Group, Text, DragEvent: FormDrag } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'), editor: { multipleSelect: false, boxSelect: false, keyEvent: false,
+      resizeable: false, rotateable: false, skewable: false }
+  })
+  const root = { id: 'form', label: '收货表单', children: [
+    { id: 'name', label: '收件人' },
+    { id: 'delivery', label: '配送地址', children: [
+      { id: 'street', label: '街道' }, { id: 'city', label: '城市' }
+    ] },
+    { id: 'notes', label: '备注' }
+  ] }
+  const tree = new Group({ hittable: false })
+  const marker = new Rect({ height: 3, fill: '#008e78', zIndex: 1, visible: false, hittable: false })
+  const origin = { x: 25, y: 73 }
+  const token = new Box({
+    ...origin, width: 157, height: 38, fill: '#e1f1e9', stroke: '#86ac9d',
+    cornerRadius: 7, editable: 'single', hitChildren: false, zIndex: 2,
+    children: [new Text({ x: 11, y: 9, text: '邮编', fontSize: 15, fill: '#24465a' })]
+  })
+  app.tree.add([tree, marker, token])
+  app.tree.add(new Text({ x: 25, y: 27, text: '可用字段', fontSize: 17, fill: '#24465a' }))
+  const zones = []
+  let inserted = false
+  let dragging = false
+
+  function paintGroup(group, x, y, width, depth) {
+    const panel = new Rect({ x, y, width, fill: depth ? '#e4edf5' : '#f2f6fb',
+      stroke: '#a4b7cd', cornerRadius: 8 })
+    tree.add(panel)
+    tree.add(new Text({ x: x + 13, y: y + 10, text: group.label, fontSize: 16, fill: '#24465a' }))
+    let cursor = y + 40
+    const rows = []
+    for (const child of group.children) {
+      const top = cursor
+      if (child.children) cursor += paintGroup(child, x + 14, top, width - 28, depth + 1)
+      else {
+        tree.add(new Rect({ x: x + 14, y: top, width: width - 28, height: 34,
+          fill: '#fff', cornerRadius: 5 }))
+        tree.add(new Text({ x: x + 24, y: top + 7, text: child.label, fontSize: 15, fill: '#24465a' }))
+        cursor += 34
+      }
+      rows.push({ top, middle: (top + cursor) / 2 })
+      cursor += 9
+    }
+    panel.height = cursor - y + 12
+    zones.push({ group, depth, x, width, top: y + 34, bottom: y + panel.height, rows, end: cursor - 4 })
+    return panel.height
+  }
+
+  function render() {
+    for (const node of [...tree.children]) node.destroy()
+    zones.length = 0
+    paintGroup(root, 230, 20, 400, 0)
+    zones.sort((a, b) => b.depth - a.depth)
+  }
+  function locate(point) {
+    // 先查最深的分组，再用子行中点判断插入下标。
+    const zone = zones.find(bounds => point.x >= bounds.x && point.x <= bounds.x + bounds.width &&
+      point.y >= bounds.top && point.y < bounds.bottom)
+    if (!zone) return null
+    const next = zone.rows.findIndex(row => point.y < row.middle)
+    const index = next === -1 ? zone.rows.length : next
+    const lineY = zone.rows[index] ? zone.rows[index].top - 4 : zone.end
+    return { zone, index, lineY }
+  }
+
+  app.editor.on('editor.move', () => { dragging = app.editor.element === token && !inserted })
+  app.on(FormDrag.DRAG, event => {
+    if (!dragging) return
+    const target = locate(event.getPagePoint())
+    marker.visible = Boolean(target)
+    if (target) marker.set({ x: target.zone.x + 15, y: target.lineY, width: target.zone.width - 30 })
+  })
+  app.on(FormDrag.END, event => {
+    if (!dragging) return
+    dragging = false
+    marker.visible = false
+    const target = locate(event.getPagePoint())
+    if (target) {
+      const { group } = target.zone
+      group.children.splice(target.index, 0, { id: 'postcode', label: '邮编' })
+      inserted = true
+      app.editor.cancel()
+      token.visible = false
+      render()
+      $('status').textContent = `邮编已插入「${group.label}」的第 ${target.index + 1} 项。`
+    } else {
+      token.set(origin)
+      $('status').textContent = '未命中分组。字段已回到面板，表单未改变。'
+    }
+  })
+  render()
+</script>
+</html>

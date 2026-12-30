@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wind rose and turbine direction arrows</title>
+<style>
+  body { margin: 24px; background: #eaf1f6; color: #213953; font: 16px/1.5 system-ui,sans-serif }
+  main { max-width: 676px; margin:auto }
+  select { font:inherit; padding:4px; margin-bottom:10px }
+  .preview { overflow:auto; background:white; border-radius:8px }
+  #stage { width:676px; height:326px }
+  output { display:block; margin:8px 0 }
+</style>
+<main>
+  <label for="period">Snapshot</label>
+  <select id="period"><option value="morning">09:00</option><option value="afternoon">15:00</option>
+    <option value="empty">No valid directions</option></select>
+  <div class="preview"><div id="stage" aria-label="Wind rose and turbine direction arrows"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui draws polar sectors and rotates arrows -->
+<script>
+  const { Leafer: Scene, Ellipse, Group, Path, Text, Rect } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new Scene({view:$('stage')})
+  const center = {x:162,y:174}
+  const stations = [[418,126],[555,216]]
+  const sectors = []
+  const arrows = []
+  const data = {
+    morning:{directions:[359,0,3,12,39,86,101,181,229,284,null], latest:[90,315]},
+    afternoon:{directions:[220,227,233,240,180,185,267,300,320,352],latest:[180,null]},
+    empty:{directions:[null],latest:[null,null]}
+  }
+  function point(x,y,r,degrees) {
+    const a=degrees*Math.PI/180
+    return [x+r*Math.sin(a),y-r*Math.cos(a)]
+  }
+  function add(node){board.add(node);return node}
+  function label(text,x,y){return add(new Text({text,x,y,fontSize:14,fill:'#213953'}))}
+  label('Window frequency · Outer ring 50%',28,15)
+  label('Arrows point into the wind',357,15)
+  add(new Rect({x:354,y:48,width:298,height:244,fill:'#ecf5ee',cornerRadius:8}))
+  for (const r of [40,80,100]) add(new Ellipse({
+    ...center,width:r*2,height:r*2,around:'center',stroke:'#d3dee8'
+  }))
+  const directions=['N','NE','E','SE','S','SW','W','NW']
+  for (let i=0;i<8;i++) {
+    const [x,y]=point(center.x,center.y,123,i*45)
+    label(directions[i],x-8,y-9)
+    sectors.push(add(new Path({fill:'#4e88b6',opacity:.85})))
+  }
+  stations.forEach(([x,y],i)=>{
+    add(new Ellipse({x,y,width:20,height:20,around:'center',fill:'#fff',stroke:'#54856d'}))
+    const arrow=new Group({x,y})
+    arrow.add(new Path({path:'M 0 0 V -34 M -6 -25 L 0 -34 L 6 -25',stroke:'#227451',strokeWidth:3}))
+    arrows.push(add(arrow))
+    label('T-0'+(i+1),x-16,y+15)
+  })
+  function render() {
+    const {directions,latest}=data[$('period').value]
+    const valid=directions.filter(Number.isFinite)
+    const count=Array(8).fill(0)
+    // Round each direction to the nearest of eight sector centers.
+    for (const d of valid) count[((Math.round(d/45)%8)+8)%8]++
+    sectors.forEach((sector,i)=>{
+      const share=valid.length ? count[i]/valid.length : 0
+      const r=200*share
+      sector.visible=r>0
+      if (!r) return
+      const [ax,ay]=point(center.x,center.y,r,i*45-19)
+      const [bx,by]=point(center.x,center.y,r,i*45+19)
+      sector.path=`M ${center.x} ${center.y} L ${ax} ${ay} A ${r} ${r} 0 0 1 ${bx} ${by} Z`
+    })
+    arrows.forEach((arrow,i)=>{
+      const d=latest[i]
+      arrow.visible=Number.isFinite(d)
+      if (arrow.visible) arrow.rotation=d
+    })
+    $('status').textContent=valid.length
+      ? `${valid.length} valid directions · North ${count[0]} · Turbines ${latest.map(d=>d==null?'no reading':d+'°').join(' / ')}` : 'No valid wind directions in this window.'
+  }
+  $('period').onchange=render
+  render()
+</script>
+</html>

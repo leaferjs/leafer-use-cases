@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 生图节点接线</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #edf3fa; color: #213b52; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 600px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #dae8f5 }
+  #stage { width: 600px; height: 270px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>AI 生图节点接线</h1>
+  <div class="controls">
+    <label>模型 <select id="model"><option value="light">日光</option><option value="ink">墨色</option></select></label>
+    <label>提示词 <input id="prompt" value="山间温室" maxlength="36" size="17"></label>
+    <label><input id="model-wire" type="checkbox" checked> 接入模型</label>
+    <label><input id="prompt-wire" type="checkbox"> 接入提示词</label>
+    <button id="render">模拟出图</button>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布与场景元素 -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script> <!-- @leafer-in/linker 连线插件，将端点绑定到节点 -->
+<script>
+  const { Leafer: LeaferCanvas, Box, Rect, Ellipse, Text } = LeaferUI
+  const { Linker } = LeaferIN.linker
+  const board = new LeaferCanvas({ view: document.querySelector('#stage'), type: 'design' })
+  const status = document.querySelector('#status')
+  const model = document.querySelector('#model')
+  const prompt = document.querySelector('#prompt')
+  const render = document.querySelector('#render')
+  const modelWire = document.querySelector('#model-wire')
+  const promptWire = document.querySelector('#prompt-wire')
+
+  function node(x, y, title, width = 142, height = 54) {
+    const box = new Box({ x, y, width, height, fill: '#f9fcff', stroke: '#6585a4',
+      strokeWidth: 2, cornerRadius: 8, draggable: true, hitChildren: false })
+    box.add(new Text({ x: 12, y: 11, text: title, fill: '#213b52', fontSize: 16 }))
+    return box
+  }
+
+  const modelNode = node(25, 44, '模型')
+  const promptNode = node(25, 169, '提示词')
+  const generator = node(226, 95, '生成', 112, 82)
+  const output = node(412, 49, '出图', 162, 163)
+  const backdrop = new Rect({ x: 11, y: 42, width: 140, height: 103, fill: '#e1eaf2' })
+  const sun = new Ellipse({ x: 103, y: 54, width: 25, height: 25, visible: false, fill: '#f2d68c' })
+  const caption = new Text({ x: 18, y: 108, width: 126, fontSize: 12, fill: '#203846' })
+  output.add(backdrop)
+  output.add(sun)
+  output.add(caption)
+
+  // 绑定图元实例，拖动节点后连线端点自动更新。
+  function wire(from, to, y) {
+    const link = new Linker({ startPoint: { id: from, point: 'right' },
+      endPoint: { id: to, direction: 'left', point: { x: 0, y, type: 'percent' } },
+      stroke: '#46749c', strokeWidth: 3 })
+    board.add(link)
+    return link
+  }
+  const modelLink = wire(modelNode, generator, 0.32)
+  const promptLink = wire(promptNode, generator, 0.68)
+  wire(generator, output, 0.5)
+  for (const box of [modelNode, promptNode, generator, output]) board.add(box)
+
+  // 输入各有一个目标端口；布线与运行前校验都读取同一连接状态。
+  function update() {
+    modelLink.visible = modelWire.checked
+    promptLink.visible = promptWire.checked
+    render.disabled = !(modelWire.checked && promptWire.checked && prompt.value.trim())
+    backdrop.fill = '#e1eaf2'
+    sun.visible = false
+    caption.text = ''
+    status.textContent = render.disabled ? '请连接两个输入端口并填写提示词。' : '接线就绪，可以模拟出图。'
+  }
+
+  for (const control of [modelWire, promptWire, model, prompt]) control.oninput = update
+  render.onclick = () => {
+    backdrop.fill = model.value === 'light' ? '#b9d8cf' : '#aab5cb'
+    sun.visible = true
+    caption.text = prompt.value.trim()
+    status.textContent = '模拟结果 · ' + model.selectedOptions[0].text
+  }
+  update()
+</script>
+</html>

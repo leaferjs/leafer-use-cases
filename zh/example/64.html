@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 漫画排版怎么拖动分隔线做出斜边分格？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">恢复水平</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库与图形编辑器 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new U.App({ view: $("stage"), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const A = "#ffb754"
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const path = (data, extra = {}, parent = board) =>
+      add(new U.Path({ path: data, ...extra }), parent)
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
+  const say = value => $("status").textContent = value
+
+  const top = path('',{fill:'#779cb8',hittable:false})
+  const bottom = path('',{fill:'#e2a69f',hittable:false})
+  const ends = [75,585].map(x=>dot(x,179,12,A,{editable:'single',editConfig:{resizeable:false,rotateable:false}}))
+  label('上格',104,78)
+  label('下格',104,286)
+  function redraw() {
+    ends.forEach((p,i)=>p.set({x:i?585:75,y:clamp(p.y,97,263)}))
+    const [left,right]=ends.map(p=>p.y)
+    // 从同一对端点生成缝的上下边。
+    top.path='M75 40 L585 40 L585 '+(right-5)+' L75 '+(left-5)+' Z'
+    bottom.path='M75 '+(left+5)+' L585 '+(right+5)+' L585 320 L75 320 Z'
+    say('分隔线端点高度：'+Math.round(left)+' / '+Math.round(right))
+  }
+  app.editor.on(U.EditorMoveEvent.MOVE,redraw)
+  $('b0').onclick=()=>{ ends.forEach(p=>p.y=179); redraw() }
+  redraw()
+</script>
+</html>

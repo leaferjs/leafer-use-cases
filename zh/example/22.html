@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>贝塞尔曲线编辑</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eef2f6; color: #172b3d; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  h1 { font-size: 24px; margin: 0 0 10px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px }
+  button, input, textarea, select { font: inherit }
+  button { color: inherit; background: #fff; border: 1px solid #8298a7; border-radius: 6px; padding: 5px 10px; cursor: pointer }
+  .preview { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 660px; height: 290px }
+
+</style>
+<main>
+  <h1>贝塞尔曲线编辑</h1>
+  <div class="controls">
+    <button id="reset">恢复曲线</button><span>拖蓝色锚点或橙色手柄。</span>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布与场景元素 -->
+<script src="https://unpkg.com/@leafer-in/editor@2.3.6/dist/editor.min.js"></script> <!-- @leafer-in/editor 图形编辑器，提供选择及变换 -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script> <!-- @leafer-in/resize 提供插件使用的尺寸调整能力 -->
+<script>
+  const { App, Ellipse, Path, Text } = LeaferUI
+  const { EditorMoveEvent } = LeaferIN.editor
+  const app = new App({ view: document.querySelector('#stage'), editor: {
+    resizeable: false, rotateable: false, skewable: false, multipleSelect: false
+  } })
+  const status = document.querySelector('#status')
+  // 锚点和控制点都以同一个画布原点为基准。
+  const defaults = [
+    { x: 86, y: 202 }, { x: 190, y: 64 }, { x: 458, y: 62 }, { x: 570, y: 194 }
+  ]
+  const names = ['起点', '出手柄', '入手柄', '终点']
+  const handles = [1, null, null, 2]
+  const guides = new Path({ stroke: '#9aaabb', strokeWidth: 1.5, dashPattern: [5, 4], hittable: false })
+  const curve = new Path({ stroke: '#155c88', strokeWidth: 4, hittable: false })
+  app.tree.add(guides)
+  app.tree.add(curve)
+
+  const points = defaults.map(({ x, y }, index) => {
+    const anchor = handles[index] !== null
+    const dot = new Ellipse({ x: x - 9, y: y - 9, width: 18, height: 18,
+      fill: anchor ? '#2b78bd' : '#e58a28', stroke: '#fff', strokeWidth: 2, editable: true })
+    const label = new Text({ text: names[index], fontSize: 13, fill: '#284457', hittable: false })
+    app.tree.add(dot)
+    app.tree.add(label)
+    return { dot, label }
+  })
+  const centers = () => points.map(({ dot }) => ({ x: dot.x + 9, y: dot.y + 9 }))
+  let previous = centers()
+
+  function draw() {
+    const [start, out, incoming, end] = centers()
+    curve.path = ['M', start.x, start.y, 'C', out.x, out.y,
+      incoming.x, incoming.y, end.x, end.y].join(' ')
+    guides.path = ['M', start.x, start.y, 'L', out.x, out.y,
+      'M', end.x, end.y, 'L', incoming.x, incoming.y].join(' ')
+    points.forEach(({ label }, index) => label.set({ x: centers()[index].x + 14, y: centers()[index].y - 10 }))
+    status.textContent = centers().map(({ x, y }, i) =>
+      names[i] + ' (' + Math.round(x) + ', ' + Math.round(y) + ')').join(' · ')
+  }
+
+  app.editor.on(EditorMoveEvent.MOVE, () => {
+    // 编辑器移动的是圆形。锚点移动时，同步平移它的控制点。
+    const index = points.findIndex(({ dot }) => dot === app.editor.element)
+    if (index < 0) return
+    const current = centers()[index]
+    const partner = handles[index]
+    if (partner !== null) {
+      const { dot } = points[partner]
+      dot.x += current.x - previous[index].x
+      dot.y += current.y - previous[index].y
+    }
+    previous = centers()
+    draw()
+  })
+
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    points.forEach(({ dot }, i) => dot.set({ x: defaults[i].x - 9, y: defaults[i].y - 9 }))
+    previous = centers()
+    draw()
+  }
+  draw()
+</script>
+</html>

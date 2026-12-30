@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>目标检测标注平台怎么校正预测框？用 LeaferJS 限制图像边界</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">确认校正</button>
+<button id="b1">恢复预测</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库含编辑器 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const app = new U.App({
+    view: $('stage'), tree: {}, sky: {},
+    editor: { rotateable: false, skewable: false, flipable: false }
+  })
+  const board = app.tree
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  const image = { x: 80, y: 40, width: 500, height: 300 }
+  rect(80, 40, 500, 300, '#dbe6ea')
+  rect(210, 110, 200, 150, '#ae7248')
+  rect(296, 110, 28, 150, '#dec397')
+  label('PKG 01', 224, 200, board, 'white')
+  const box = rect(260, 130, 200, 150, 'rgba(255,180,50,0.16)', {
+    editable: true, stroke: gold, strokeWidth: 3, strokeAlign: 'inside', dragBounds: image
+  })
+  let last
+  function apply(coords) {
+    app.editor.cancel()
+    last = coords
+    const [l, t, r, b] = coords
+    box.set({ x: l + 80, y: t + 40, width: r - l, height: b - t, scaleX: 1, scaleY: 1 })
+    say(JSON.stringify(coords))
+  }
+  $('b0').onclick = () => {
+    // 先求交集，再计算新宽高。
+    const x = box.x - 80, y = box.y - 40
+    const l = Math.max(0, Math.round(x)), t = Math.max(0, Math.round(y))
+    const r = Math.min(500, Math.round(x + box.width * box.scaleX))
+    const b = Math.min(300, Math.round(y + box.height * box.scaleY))
+    apply(r > l && b > t ? [l, t, r, b] : last)
+  }
+  $('b1').onclick = () => apply([180, 90, 380, 240])
+  $('b1').click()
+</script>
+</html>

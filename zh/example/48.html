@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多智能体协作看板怎么排泳道？用 LeaferJS 同时显示角色和任务阶段</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">移交 T1</button>
+<button id="b1">退回 T1</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 画布与图形 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const board = new U.Leafer({ view: $('stage') })
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  const tasks = [
+    { id: 'T2', role: 1, stage: 0 }, { id: 'T1', role: 0, stage: 1 },
+    { id: 'T3', role: 0, stage: 2 }
+  ]
+  const roles = ['写作', '审核']
+  const stages = ['待办', '执行中', '完成']
+  stages.forEach((s, i) => label(s, 140 + i * 175, 26))
+  roles.forEach((s, i) => {
+    label(s, 14, 102 + i * 130)
+    for (let j = 0; j < 3; j++) rect(115 + j * 175, 70 + i * 130, 165, 118, '#edf3f8')
+  })
+  for (const task of tasks) {
+    task.node = new U.Group()
+    board.add(task.node)
+    rect(0, 0, 145, 40, task.role ? mint : ink, { cornerRadius: 8 }, task.node)
+    label(task.id, 14, 8, task.node, 'white')
+  }
+  function assign(role, stage) {
+    Object.assign(tasks[1], { role, stage })
+    // 按格计数，每次从当前任务表重新排。
+    const counts = {}
+    for (const task of tasks) {
+      const key = task.role + '/' + task.stage
+      const index = counts[key] || 0
+      counts[key] = index + 1
+      task.node.set({ x: 125 + task.stage * 175, y: 81 + task.role * 130 + index * 46 })
+      task.node.children[0].fill = task.role ? mint : ink
+    }
+    say('T1 · ' + roles[role] + ' / ' + stages[stage])
+  }
+  $('b0').onclick = () => assign(1, 0)
+  $('b1').onclick = () => assign(0, 1)
+  assign(0, 1)
+</script>
+</html>

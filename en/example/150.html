@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Theater seat map</title>
+<style>
+  body { margin:24px; font:16px sans-serif; color:#20324b }
+  #view { width:520px; height:200px; background:#f1f5fa }
+  button { margin:12px 4px 0 0; padding:8px 14px }
+</style>
+<p>Stage at top · Blue outline marks your tentative choice</p>
+<div id="view"></div>
+<button id="hold">Hold A1</button>
+<button id="release">Release A1</button>
+<button id="sell">Sell A1</button>
+<button id="reset">Reset</button>
+<p><output aria-live="polite"></output></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui draws seats and handles taps -->
+<script src="https://unpkg.com/@leafer-in/state@2.3.6/dist/state.min.js"></script> <!-- state hover feedback -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 520, height: 200 })
+  const palette = {
+    open: ['#c4f3db', 'Available'],
+    held: ['#ffe3a5', 'Held'],
+    sold: ['#d8dee8', 'Sold']
+  }
+  const seats = new Map()
+  const output = document.querySelector('output')
+  let choice = null
+  function paint(message) {
+    for (const [id, seat] of seats) {
+      const [fill, text] = palette[seat.state]
+      seat.tile.set({ fill, stroke: id === choice ? '#1956d7' : '#ffffff', strokeWidth: 4 })
+      seat.label.text = id + '\n' + text
+    }
+    output.textContent = message + ' · Choice ' + (choice || '—')
+  }
+  function choose(id) {
+    const state = seats.get(id).state
+    if (state !== 'open') return paint(id + ' · ' + palette[state][1])
+    choice = choice === id ? null : id
+    paint('Choice updated')
+  }
+  // Mock two rows. Taps on labels pass through to the seats.
+  const initial = ['open', 'held', 'sold', 'open', 'sold', 'open', 'open', 'held']
+  initial.forEach((state, i) => {
+    const id = (i < 4 ? 'A' : 'B') + (i % 4 + 1)
+    const x = 16 + i % 4 * 126
+    const y = 14 + Math.floor(i / 4) * 92
+    const tile = new U.Rect({ x, y, width: 110, height: 80, cornerRadius: 15,
+      hoverStyle: { opacity: 0.8 } })
+    const label = new U.Text({ x, y: y + 14, width: 110, textAlign: 'center',
+      fontSize: 16, lineHeight: 26, fill: '#20324b', hittable: false })
+    board.add(tile)
+    board.add(label)
+    tile.on('tap', () => choose(id))
+    seats.set(id, { tile, label, state, initial: state })
+  })
+  // Mock inventory events. A release cannot reopen a sold seat.
+  function update(next) {
+    const seat = seats.get('A1')
+    if (seat.state === 'sold') return paint('A1 sold. Update ignored.')
+    seat.state = next
+    const lost = choice === 'A1' && next !== 'open'
+    if (lost) choice = null
+    paint(lost ? 'A1 is unavailable. Choose another seat.' : 'Inventory updated')
+  }
+  document.querySelector('#hold').onclick = () => update('held')
+  document.querySelector('#release').onclick = () => update('open')
+  document.querySelector('#sell').onclick = () => update('sold')
+  document.querySelector('#reset').onclick = () => {
+    for (const seat of seats.values()) seat.state = seat.initial
+    choice = null
+    paint('Map reset')
+  }
+  paint('Select a seat')
+</script>
+</html>

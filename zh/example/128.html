@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>商品接触阴影</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; color: #35413e; background: #eceae4 }
+  main { overflow: auto }
+  #view { width: 600px; height: 390px }
+  button { padding: 8px 12px; margin: 12px 8px 0 0; cursor: pointer }
+</style>
+<p>选中茶罐并拖动，观察罐底的阴影。</p>
+<main><div id="view"></div></main>
+<button id="toggle">隐藏阴影</button>
+<button id="reset">复位</button>
+<label>阴影宽度 <input type="range" min="140" max="340" value="260"></label>
+<output></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库和编辑器，支持拖动商品 -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const board = app.tree
+  board.add(new U.Rect({ width: 600, height: 390, fill: '#fffaf1' }))
+  const shadow = new U.Ellipse({ height: 48, hittable: false,
+    fill: { type: 'radial', from: 'center', to: 'bottom', stretch: 1,
+      stops: ['rgba(36,26,18,0.62)', 'rgba(36,26,18,0.24)', 'rgba(36,26,18,0)'] }
+  })
+  board.add(shadow)
+  const jar = new U.Box({ x: 230, y: 70, width: 140, height: 230,
+    cornerRadius: 16, fill: '#15524e', editable: true, hitChildren: false })
+  jar.add(new U.Rect({ width: 140, height: 30, fill: '#be9459', cornerRadius: 10 }))
+  jar.add(new U.Ellipse({ x: 36, y: 70, width: 68, height: 68, fill: '#f3d8a5' }))
+  jar.add(new U.Text({ x: 34, y: 156, fontSize: 24, text: '春山茶', fill: '#fffaf1' }))
+  board.add(jar)
+
+  const slider = document.querySelector('input')
+  const toggle = document.querySelector('#toggle')
+  function align() {
+    const width = Number(slider.value)
+    // 以罐底中心为锚点，每次调宽都重新计算左边缘。
+    const cx = jar.x + jar.width / 2
+    const cy = jar.y + jar.height
+    shadow.set({ x: cx - width / 2, y: cy - shadow.height / 2, width })
+    document.querySelector('output').textContent = width + ' px'
+  }
+  slider.oninput = align
+  app.editor.on('editor.move', align)
+  toggle.onclick = () => {
+    app.editor.cancel()
+    shadow.visible = !shadow.visible
+    toggle.textContent = shadow.visible ? '隐藏阴影' : '显示阴影'
+  }
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    jar.set({ x: 230, y: 70 })
+    slider.value = 260
+    shadow.visible = true
+    toggle.textContent = '隐藏阴影'
+    align()
+  }
+  align()
+</script>
+</html>

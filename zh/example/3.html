@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>读书会海报 · JSON 图层</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #f0eee8; color: #21332d;
+    font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 900px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 0 0 14px }
+  .workspace { display: flex; flex-wrap: wrap; gap: 20px; align-items: start }
+  .preview { flex: 0 1 352px; min-width: 0; overflow: auto;
+    background: #e1e3db; border-radius: 12px }
+  #stage { width: 352px; height: 432px }
+  .data { flex: 1 1 320px; min-width: 0 }
+  label { display: block; margin: 0 0 6px; font-weight: 600 }
+  textarea { display: block; width: 100%; padding: 10px; border: 1px solid #adb9ad;
+    border-radius: 8px; background: #fff; color: inherit; font: 13px/1.45 monospace }
+  button { margin: 12px 4px 8px 0; padding: 8px 12px; border: 0; border-radius: 6px;
+    background: #25463b; color: #fff; font: inherit; cursor: pointer }
+  button:disabled { opacity: .5; cursor: default }
+  #status { min-height: 1.5em; overflow-wrap: anywhere }
+</style>
+<main>
+  <h1>读书会海报</h1>
+  <p>拖动画布上的标题，或修改模拟模型 JSON 后重新应用。</p>
+  <div class="workspace">
+    <div class="preview"><div id="stage" aria-label="海报预览"></div></div>
+    <div class="data">
+      <label for="input">模拟模型 JSON</label>
+      <textarea id="input" rows="12" spellcheck="false"></textarea>
+      <button id="apply" disabled>应用 JSON</button>
+      <button id="inspect" disabled>读取图层</button>
+      <p id="status" role="status"></p>
+      <label for="output">当前场景 JSON</label>
+      <textarea id="output" rows="7" readonly></textarea>
+    </div>
+  </div>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供场景树、JSON 和拖拽 -->
+<script>
+  const input = document.querySelector('#input')
+  const output = document.querySelector('#output')
+  const statusLine = document.querySelector('#status')
+  const applyButton = document.querySelector('#apply')
+  const inspectButton = document.querySelector('#inspect')
+
+  // 模拟模型响应。数组从底层排到顶层，坐标相对于海报左上角。
+  input.value = `[
+  {"id":"disc","kind":"ellipse","x":125,"y":126,"width":150,"height":150,"fill":"#f2bf62"},
+  {"id":"cover","kind":"rect","x":36,"y":194,"width":248,"height":116,"fill":"#427960"},
+  {"id":"eyebrow","kind":"text","x":32,"y":42,"text":"晴窗读书会","fontSize":16,"fill":"#e4eaba"},
+  {"id":"title","kind":"text","x":32,"y":72,"text":"周末翻书","fontSize":34,"fill":"#ffffff"},
+  {"id":"date","kind":"text","x":32,"y":344,"text":"周六 15:00  ·  社区阅览室","fontSize":15,"fill":"#e4eaba"}
+]`
+
+  function requireValue(condition, message) {
+    if (!condition) throw new Error(message)
+  }
+
+  function inRange(value, min, max) {
+    return Number.isFinite(value) && value >= min && value <= max
+  }
+
+  function importLayers(raw) {
+    requireValue(raw.length <= 12000, 'JSON 超过 12000 个字符')
+    let layers
+    try {
+      layers = JSON.parse(raw)
+    } catch {
+      throw new Error('JSON 格式有误，请检查引号、逗号和括号。')
+    }
+    requireValue(Array.isArray(layers) && layers.length >= 1 && layers.length <= 20,
+      '请输入包含 1 至 20 个图层的数组')
+    const ids = new Set()
+
+    return layers.map((layer, index) => {
+      const label = `第 ${index + 1} 层`
+      requireValue(layer && typeof layer === 'object' && !Array.isArray(layer),
+        `${label}必须是对象`)
+      const { id, kind, x, y, fill } = layer
+      requireValue(typeof id === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(id)
+        && !ids.has(id), `${label}需要唯一的合法 ID`)
+      ids.add(id)
+      requireValue(inRange(x, -640, 640) && inRange(y, -640, 640),
+        `${label}的坐标必须是 -640 至 640 之间的数字`)
+      requireValue(typeof fill === 'string' && /^#[0-9a-f]{6}$/i.test(fill),
+        `${label}需要六位十六进制颜色`)
+
+      // 逐项组装 LeaferJS 属性，拖动权限由产品代码决定。
+      const common = { id, x, y, fill, draggable: id === 'title' && kind === 'text' }
+      if (kind === 'text') {
+        requireValue(typeof layer.text === 'string' && layer.text.trim()
+          && layer.text.length <= 60 && inRange(layer.fontSize, 10, 64),
+          `${label}需要 1 至 60 个字符的文字和 10 至 64 的字号`)
+        return { tag: 'Text', ...common, text: layer.text, fontSize: layer.fontSize }
+      }
+      requireValue(kind === 'rect' || kind === 'ellipse', `${label}的类型不受支持`)
+      requireValue(inRange(layer.width, 1, 640) && inRange(layer.height, 1, 640),
+        `${label}的宽高必须是 1 至 640 之间的数字`)
+      return { tag: kind === 'rect' ? 'Rect' : 'Ellipse',
+        ...common, width: layer.width, height: layer.height }
+    })
+  }
+
+  if (!window.LeaferUI) {
+    statusLine.textContent = 'LeaferJS 加载失败，请检查网络后刷新页面。'
+  } else {
+    const { Leafer, Frame } = LeaferUI
+    const leafer = new Leafer({ view: document.querySelector('#stage'), type: 'design' })
+    const poster = new Frame({ x: 16, y: 16, width: 320, height: 400, fill: '#1b3b31' })
+    leafer.add(poster)
+
+    function showScene() {
+      // 只读取海报内部图层，预览区的 16px 偏移无需存进图层坐标。
+      output.value = JSON.stringify(poster.toJSON().children, null, 2)
+    }
+
+    function applyInput() {
+      try {
+        // 整批校验通过后再替换，避免错误响应清空上一次的作品。
+        const children = importLayers(input.value)
+        poster.set({ children })
+        showScene()
+        statusLine.textContent = `已应用 ${children.length} 个图层。`
+      } catch (error) {
+        statusLine.textContent = `应用失败：${error.message}`
+      }
+    }
+
+    applyButton.disabled = inspectButton.disabled = false
+    applyButton.onclick = applyInput
+    inspectButton.onclick = () => {
+      showScene()
+      statusLine.textContent = '已读取当前图层。'
+    }
+    applyInput()
+  }
+</script>
+</html>

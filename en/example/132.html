@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Orthogonal flowchart</title>
+<style>
+  body { margin: 24px; background: #eef3f5; font: 16px system-ui; color: #183b54 }
+  main { overflow: auto }
+  button { padding: 8px 12px; margin-right: 6px; cursor: pointer }
+</style>
+<button id="right">Left to right</button>
+<button id="down">Top to bottom</button>
+<button id="bad">Test invalid edge</button>
+<p></p>
+<main><div id="view"></div></main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core for nodes and polylines -->
+<script src="https://unpkg.com/elkjs@0.10.0/lib/elk.bundled.js"></script> <!-- elkjs for layered layout and orthogonal routing -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 650, height: 360 })
+  const elk = new ELK()
+  const names = { input: 'Request', pass: 'Auto-approve', review: 'Review', done: 'Archive' }
+  const pairs = [['input', 'pass'], ['input', 'review'], ['pass', 'done'], ['review', 'done']]
+  const info = document.querySelector('p')
+  let request = 0
+
+  async function layout(direction, links = pairs) {
+    const ticket = ++request
+    if (links.some(pair => pair.some(id => !Object.hasOwn(names, id)))) {
+      info.textContent = 'Edge refers to a missing node'
+      return
+    }
+    const graph = {
+      id: 'root',
+      layoutOptions: {
+        'elk.algorithm': 'layered', 'elk.direction': direction,
+        'elk.edgeRouting': 'ORTHOGONAL', 'elk.layered.spacing.nodeNodeBetweenLayers': '78'
+      },
+      children: Object.keys(names).map(id => ({ id, width: 144, height: 62 })),
+      edges: links.map(([a, b], i) => ({ id: 'e' + i, sources: [a], targets: [b] }))
+    }
+    try {
+      const result = await elk.layout(graph)
+      if (ticket !== request) return
+      const scene = new U.Group({ x: 12, y: 12 })
+      let bends = 0
+      for (const edge of result.edges) {
+        for (const section of edge.sections) {
+          // Keep both endpoints even when a section has no bends.
+          const via = section.bendPoints || []
+          const points = [section.startPoint, ...via, section.endPoint]
+          bends += via.length
+          scene.add(new U.Line({ points, stroke: '#497491', strokeWidth: 3 }))
+        }
+      }
+      for (const n of result.children) {
+        const card = new U.Box({ x: n.x, y: n.y, width: n.width, height: n.height,
+          fill: '#164e61', cornerRadius: 8 })
+        card.add(new U.Text({ x: 12, y: 18, text: names[n.id], fontSize: 16, fill: 'white' }))
+        scene.add(card)
+      }
+      board.removeAll()
+      board.width = Math.ceil(result.width + 24)
+      board.height = Math.ceil(result.height + 24)
+      board.add(scene)
+      info.textContent = direction + ' · Bends ' + bends
+    } catch (error) {
+      if (ticket === request) info.textContent = 'Layout failed ' + error.message
+    }
+  }
+  document.querySelector('#right').onclick = () => layout('RIGHT')
+  document.querySelector('#down').onclick = () => layout('DOWN')
+  document.querySelector('#bad').onclick = () => layout('RIGHT', [...pairs, ['done', 'missing']])
+  layout('RIGHT')
+</script>
+</html>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 无限画布怎么跨画板框选？用 LeaferJS 一次移动两组候选图</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">读取选择</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库含编辑器 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const app = new U.App({
+    view: $('stage'), tree: {}, sky: {},
+    editor: { rotateable: false, skewable: false, flipable: false, resizeable: false, boxSelect: 'includes' }
+  })
+  const board = app.tree
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  for (let i = 0; i < 2; i++) {
+    const x = 50 + 300 * i
+
+    // 纸张不抢走框选的起点。
+    rect(x, 50, 260, 280, '#e7eef5', { hittable: false })
+    label('AB'[i], x + 16, 64)
+    rect(x + 65, 122, 130, 130, i ? mint : gold,
+      { editable: true, id: 'AB'[i], cornerRadius: 18 })
+  }
+  $('b0').onclick = () => {
+    const selected = app.editor.list
+    say('已选 ' + selected.length + ' · ' + selected.map(o => o.id).join(', '))
+  }
+</script>
+</html>

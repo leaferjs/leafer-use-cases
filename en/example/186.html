@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data lineage by pipeline stage</title>
+<style>
+  body { margin: 24px; background: #edf2f7; color: #233751; font: 16px/1.5 system-ui,sans-serif }
+  main { max-width: 720px; margin: auto }
+  button { font: inherit; padding: 5px 9px; margin-bottom: 10px }
+  .board { overflow: auto; border-radius: 8px; background: #fff }
+  #stage { width: 720px; height: 307px }
+  output { display: block; margin: 8px 0 }
+</style>
+<main>
+  <button id="load" type="button">Load returns source</button>
+  <div class="board"><div id="stage" aria-label="Data lineage by pipeline stage"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor provides the core, ID lookup, and arrowheads -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script>
+<!-- @leafer-in/resize provides sizing for automatic layout -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script>
+<!-- @leafer-in/flow stacks nodes within each stage -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script>
+<!-- @leafer-in/linker binds dependency endpoints by ID -->
+<script>
+  const { Leafer: Scene, Box, Text, Rect } = LeaferUI
+  const { Flow } = LeaferIN.flow
+  const { Linker } = LeaferIN.linker
+  const $ = id => document.getElementById(id)
+  const board = new Scene({ view:$('stage') })
+  board.cacheId = true
+  const lanes = new Map()
+  const shown = new Set()
+  const links = new Map()
+  const jobs = [
+    ['orders','collect','Order ingestion'], ['stock','collect','Stock snapshot'],
+    ['normalize','transform','Normalize fields'], ['daily','transform','Daily aggregation'],
+    ['report','serve','Operations report'], ['alert','serve','Stockout alert']
+  ]
+  const dependencies = [
+    ['orders','normalize'], ['stock','normalize'], ['returns','normalize'],
+    ['normalize','report'], ['normalize','alert'], ['stock','daily'], ['daily','report']
+  ]
+  for (const [index,[id,label]] of [['collect','Collection'],['transform','Transformation'],['serve','Application']].entries()) {
+    const x = 18 + index*242
+    board.add(new Rect({ x,y:14,width:200,height:276,fill:'#edf3fa',cornerRadius:8,zIndex:-2 }))
+    board.add(new Text({ x:x+12,y:28,text:label,fontSize:17,fill:'#273e5d' }))
+    const lane = new Flow({ x:x+12,y:68,width:176,flow:'y',gap:14 })
+    board.add(lane)
+    lanes.set(id,lane)
+  }
+  function addJob([id,stage,label]) {
+    lanes.get(stage).add(new Box({
+      id,width:176,height:50,fill:'#fff',stroke:'#aebfd0',cornerRadius:6,
+      children:[new Text({ x:9,y:14,text:label,fontSize:14,fill:'#233751' })]
+    }))
+    shown.add(id)
+  }
+  function syncEdges() {
+    let pending = 0
+    for (const [from,to] of dependencies) {
+      // Count unresolved endpoints and draw only edges with both nodes present.
+      if (!shown.has(from) || !shown.has(to)) { pending++; continue }
+      const key = from+'>'+to
+      if (links.has(key)) continue
+      const edge = new Linker({
+        startPoint:{id:from,point:'right',direction:'right'},
+        endPoint:{id:to,point:'left',direction:'left'},
+        stroke:'#567999',strokeWidth:2,endArrow:'angle',hittable:false,zIndex:-1
+      })
+      board.add(edge)
+      links.set(key,edge)
+    }
+    $('status').textContent = `${shown.size} nodes · ${links.size} drawn dependencies · ${pending} waiting for endpoints`
+  }
+  jobs.forEach(addJob)
+  syncEdges()
+  $('load').onclick = () => {
+    addJob(['returns','collect','Return ingestion'])
+    syncEdges()
+    $('load').disabled = true
+  }
+</script>
+</html>

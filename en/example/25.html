@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Store opening Gantt chart</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eef2f6; color: #172b3d; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  h1 { font-size: 24px; margin: 0 0 10px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px }
+  button, input, textarea, select { font: inherit }
+  button { color: inherit; background: #fff; border: 1px solid #8298a7; border-radius: 6px; padding: 5px 10px; cursor: pointer }
+  .preview { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 660px; height: 252px }
+
+</style>
+<main>
+  <h1>Store opening Gantt chart</h1>
+  <div class="controls">
+    <label for="scale">Timeline</label>
+    <select id="scale"><option value="all">Calendar days</option><option value="working">Working days</option></select>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script>
+  const { Leafer: LeaferCanvas, Group, Rect, Text, Line } = LeaferUI
+  const board = new LeaferCanvas({ view: document.querySelector('#stage') })
+  const scale = document.querySelector('#scale')
+  const status = document.querySelector('#status')
+  const dateKey = date => date.toISOString().slice(0, 10)
+  const holiday = new Set(['2026-04-08'])
+  const tasks = [
+    { label: 'Approve design', start: '2026-04-06', end: '2026-04-08', color: '#497caf' },
+    { label: 'Install displays', start: '2026-04-08', end: '2026-04-11', color: '#147e72' },
+    { label: 'Handover', start: '2026-04-13', end: '2026-04-15', color: '#935e94' }
+  ]
+  const days = []
+  // Advance by UTC dates so local daylight saving does not change column indexes.
+  for (const date = new Date('2026-04-06'); dateKey(date) < '2026-04-16';
+       date.setUTCDate(date.getUTCDate() + 1)) {
+    const key = dateKey(date)
+    const weekDay = date.getUTCDay()
+    days.push({ key, off: holiday.has(key) || weekDay === 0 || weekDay === 6 })
+  }
+
+  function render() {
+    const workingOnly = scale.value === 'working'
+    const columns = workingOnly ? days.filter(day => !day.off) : days
+    const chart = new Group()
+    const columnWidth = 46
+    const left = 171
+    const stroke = '#b6c7d4'
+    columns.forEach(({ key, off }, index) => {
+      const x = left + index * columnWidth
+      chart.add(new Rect({ x, y: 14, width: columnWidth, height: 210, fill: off ? '#e4e9ef' : '#f7fafb' }))
+      chart.add(new Line({ points: [x, 14, x, 224], stroke, strokeWidth: 1 }))
+      chart.add(new Text({ x, y: 24, width: columnWidth, textAlign: 'center',
+        text: key.slice(5), fill: '#244353', fontSize: 12 }))
+    })
+    for (const [row, task] of tasks.entries()) {
+      const y = 65 + row * 52
+      chart.add(new Text({ x: 14, y: y + 5, text: task.label, fill: '#244353', fontSize: 14 }))
+      // Use half-open intervals so adjacent tasks share a boundary.
+      const first = columns.findIndex(day => day.key >= task.start && day.key < task.end)
+      const count = columns.filter(day => day.key >= task.start && day.key < task.end).length
+      if (count) chart.add(new Rect({ x: left + first * columnWidth, y,
+        width: count * columnWidth, height: 26, cornerRadius: 4, fill: task.color }))
+    }
+    board.clear()
+    board.add(chart)
+    status.textContent = workingOnly ? 'Weekends and 04-08 are hidden. Installing displays takes 2 working days.' : 'Shaded columns are weekends and the mock holiday on 04-08.'
+  }
+
+  scale.onchange = render
+  render()
+</script>
+</html>

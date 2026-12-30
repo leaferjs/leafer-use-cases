@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Brand moodboard · Color sampler</title>
+<style>
+  body { margin:24px; font:16px sans-serif; color:#283955 }
+  #view { width:720px; height:400px; background:#edf1f6 }
+  button { padding:8px 12px; margin:10px 8px 0 0 }
+</style>
+<p>Click the poster to sample a color. Drag the swatches to rearrange them.</p>
+<div id="view"></div>
+<button id="small">Shrink reference</button><button id="reset">Reset</button>
+<output></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core with selection and move tools -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  // Sample the offscreen original and preview it at half size.
+  const source = document.createElement('canvas')
+  source.width = 800
+  source.height = 640
+  const ctx = source.getContext('2d', { willReadFrequently: true })
+  ctx.fillStyle = '#154d53'
+  ctx.fillRect(0, 0, 800, 640)
+  ctx.fillStyle = '#f8c95f'
+  ctx.beginPath()
+  ctx.arc(400, 280, 200, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#dc6145'
+  ctx.fillRect(0, 400, 800, 240)
+  ctx.clearRect(0, 0, 120, 120)
+  const poster = new U.Image({ x: 24, y: 40, width: 400, height: 320, url: source.toDataURL() })
+  app.tree.add(poster)
+  const chips = new U.Group()
+  app.tree.add(chips)
+  const output = document.querySelector('output')
+  poster.on('tap', event => {
+    const p = event.getInnerPoint(poster)
+    const x = Math.floor(p.x * source.width / poster.width)
+    const y = Math.floor(p.y * source.height / poster.height)
+    const [r, g, b, a] = ctx.getImageData(x, y, 1, 1).data
+    if (!a) { output.textContent = 'Transparent pixel skipped'; return }
+    const hex = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')
+    const n = chips.children.length
+    if (n >= 6) { output.textContent = 'Palette full'; return }
+    // Move the label and swatch together and retain the sample location.
+    const chip = new U.Box({ x: 456 + n % 2 * 126, y: 40 + Math.floor(n / 2) * 112,
+      width: 108, height: 94, cornerRadius: 10, fill: 'white', editable: true,
+      data: { x, y, hex } })
+    chip.add(new U.Rect({ x: 6, y: 6, width: 96, height: 54, fill: hex, hittable: false }))
+    chip.add(new U.Text({ x: 12, y: 66, text: hex, fontSize: 16, hittable: false }))
+    chips.add(chip)
+    output.textContent = hex + ' · (' + x + ', ' + y + ')'
+  })
+  document.querySelector('#small').onclick = () => poster.set({ scaleX: 0.75, scaleY: 0.75 })
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    chips.removeAll()
+    poster.set({ scaleX: 1, scaleY: 1 })
+    output.textContent = ''
+  }
+</script>
+</html>

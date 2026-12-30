@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>字幕停顿试排</title>
+<style>
+  body { margin: 24px; background: #e9eeef; color: #243853; font: 16px system-ui }
+  main { overflow: auto }
+  button { padding: 8px 12px; margin: 12px 4px 0 0; cursor: pointer }
+</style>
+<main><div id="view"></div></main>
+<button id="short">短句</button>
+<button id="normal">停顿优先</button>
+<button id="wide">强停顿越界</button>
+<button id="bad">无法容纳</button>
+<p></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，测量文字并绘制字幕 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 640, height: 360, fill: '#193351' })
+  board.add(new U.Ellipse({ x: 460, y: 38, width: 80, height: 80, fill: '#f4ba73' }))
+  board.add(new U.Rect({ y: 166, width: 640, height: 194, fill: '#10253c' }))
+  const style = { fontSize: 26, fontFamily: 'Arial', lineHeight: 38, textWrap: 'none' }
+  const probe = new U.Text(style)
+  const limit = 480
+  const caption = new U.Text({ ...style, x: 80, width: limit, textAlign: 'center', fill: 'white' })
+  board.add(caption)
+  const info = document.querySelector('p')
+  function width(text) {
+    probe.text = text
+    return probe.getBounds('box', 'local').width
+  }
+
+  function arrange(parts, pauses) {
+    const join = list => list.join('')
+    const full = join(parts)
+    let lines = [full]
+    let note = '单行'
+    if (width(full) > limit) {
+      const choices = []
+      for (let i = 1; i < parts.length; i++) {
+        const a = join(parts.slice(0, i)), b = join(parts.slice(i))
+        const wa = width(a), wb = width(b)
+        // 先排除超宽候选，同等停顿下优先选择宽度接近的两行。
+        if (Math.max(wa, wb) <= limit) {
+          choices.push({ lines: [a, b], pause: pauses[i - 1], diff: Math.abs(wa - wb) })
+        }
+      }
+      choices.sort((a, b) => b.pause - a.pause || a.diff - b.diff)
+      if (!choices.length) {
+        caption.visible = false
+        info.textContent = '请拆成两条字幕'
+        return
+      }
+      lines = choices[0].lines
+      note = '停顿 ' + choices[0].pause + ' ms'
+    }
+    // 用底边定位，单行和双行共享最后一行的位置。
+    caption.set({ visible: true, text: lines.join('\n'), y: 320 - lines.length * 38 })
+    info.textContent = note + ' · ' + lines.map(t => Math.round(width(t))).join(' / ') + ' px'
+  }
+
+  const parts = ['天色暗下来，', '站台上的灯亮了，', '最后一班车', '缓缓驶进车站。']
+  function normal() { arrange(parts, [120, 420, 80]) }
+  document.querySelector('#normal').onclick = normal
+  document.querySelector('#short').onclick = () => arrange(['车来了。'], [])
+  document.querySelector('#wide').onclick = () => arrange(parts, [650, 280, 90])
+  document.querySelector('#bad').onclick = () => arrange([parts.join(''), parts.join('')], [500])
+  normal()
+</script>
+</html>

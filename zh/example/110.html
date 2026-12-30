@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>大屏组件面板</title>
+<style>
+  body { margin: 24px; background: #101a2c; color: white; font: 16px system-ui }
+  main { display: flex; gap: 20px; overflow: auto }
+  aside { min-width: 120px }
+  aside div { padding: 14px; margin-bottom: 12px; background: #29405e; cursor: grab }
+  #view { flex: none; width: 640px; height: 360px; background: #1b2b43 }
+  #view.over { outline: 2px dashed #63dac7; outline-offset: -3px }
+</style>
+<p>从左侧拖入组件，松手后可移动整张卡片。</p>
+<main>
+  <aside>
+    <div draggable="true" data-kind="bars">柱状图</div>
+    <div draggable="true" data-kind="metric">指标卡</div>
+  </aside>
+  <div id="view"></div>
+</main>
+<pre></pre>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库与编辑器，处理选中和移动 -->
+<script>
+  const U = LeaferUI
+  const view = document.querySelector('#view')
+  const app = new U.App({ view, tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const mime = 'application/x-dashboard-kind'
+  const names = new Map([['bars', '柱状图'], ['metric', '指标卡']])
+  const w = 200, h = 130
+  let count = 0
+
+  function create(kind, x, y) {
+    const box = new U.Box({ x, y, width: w, height: h, fill: '#324b6a',
+      cornerRadius: 12, editable: true, hitChildren: false,
+      id: 'widget-' + (++count), data: { kind } })
+    box.add(new U.Text({ x: 16, y: 12, fontSize: 18, text: names.get(kind), fill: 'white' }))
+    if (kind === 'bars') {
+      ;[36, 60, 43, 70, 54].forEach((height, i) => {
+        box.add(new U.Rect({ x: 18 + i * 34, y: 112 - height,
+          width: 22, height, fill: '#73dfca' }))
+      })
+    } else {
+      box.add(new U.Text({ x: 16, y: 54, fontSize: 36, text: '86%', fill: '#73dfca' }))
+    }
+    app.tree.add(box)
+    app.editor.select(box)
+    report()
+  }
+
+  function report() {
+    document.querySelector('pre').textContent = app.tree.children.map(node =>
+      [node.id, node.data.kind, node.x, node.y].join('  ')).join('\n')
+  }
+  app.editor.on('editor.move', report)
+  for (const item of document.querySelectorAll('[data-kind]')) {
+    item.ondragstart = e => {
+      // 面板只传类型，画布负责生成独立实例。
+      e.dataTransfer.setData(mime, item.dataset.kind)
+      e.dataTransfer.effectAllowed = 'copy'
+    }
+    item.ondragend = () => view.classList.remove('over')
+  }
+  view.ondragover = e => {
+    if (!e.dataTransfer.types.includes(mime)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    view.classList.add('over')
+  }
+  view.ondragleave = e => {
+    if (!view.contains(e.relatedTarget)) view.classList.remove('over')
+  }
+  view.ondrop = e => {
+    e.preventDefault()
+    view.classList.remove('over')
+    const kind = e.dataTransfer.getData(mime)
+    if (!names.has(kind)) return
+    const rect = view.getBoundingClientRect()
+    // 落点对准中心，靠边时把整个占位块留在设计区内。
+    const x = Math.max(0, Math.min(rect.width - w, e.clientX - rect.left - w / 2))
+    const y = Math.max(0, Math.min(rect.height - h, e.clientY - rect.top - h / 2))
+    create(kind, x, y)
+  }
+</script>
+</html>

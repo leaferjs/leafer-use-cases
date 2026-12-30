@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>污水处理监控怎么做出随曝气状态启停的气泡动画？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">启动曝气</button>
+<button type="button" id="b1">停止曝气</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- @leafer-in/animate 计算关键帧之间的样式 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const line = (points, stroke, extra = {}, parent = board) =>
+      add(new U.Line({ points, stroke, strokeWidth: 3, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  rect(89,74,482,238,'#d5e8eb',{stroke:'#7e9da7',strokeWidth:3,cornerRadius:12})
+  rect(94,129,472,178,'#95c7d4',{cornerRadius:8})
+  line([120,287,536,287],R,{strokeWidth:7})
+  label('曝气池',111,88)
+  const bubbles=add(new U.Group())
+  let animations=[]
+  function stop(){
+    // 停机时释放动画，再清除气泡层。
+    animations.forEach(animation=>animation.kill())
+    animations=[]
+    bubbles.removeAll()
+    say('风机停机')
+  }
+  function start(){
+    if(animations.length)return
+    animations=Array.from({length:8},(_,i)=>{
+      const bubble=dot(135+i*56,283,6+i%3,'#e8f9ff',{opacity:0.85},bubbles)
+      return new LeaferIN.animate.Animate(bubble,{y:139,opacity:0},
+        {duration:1.8+i%3*0.4,delay:i*0.12,loop:true,easing:'linear'})
+    })
+    say('曝气运行中')
+  }
+  $('b0').onclick=start
+  $('b1').onclick=stop
+  stop()
+</script>
+</html>

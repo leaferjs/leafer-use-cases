@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>左右栏连线配对题</title>
+<style>
+  body{margin:24px;background:#edf2f6;color:#263957;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:580px;margin:auto}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+  select,button{font:inherit;padding:4px 8px}
+  .quiz{overflow:auto;background:#fff;border-radius:8px}
+  #stage{width:580px;height:300px;touch-action:none}
+  output{display:block;margin-top:8px}
+</style>
+<main>
+  <p>先点左卡，再点右卡配对。切到调整版面可拖动卡片。</p>
+  <div class="controls">
+    <label for="mode">模式</label>
+    <select id="mode"><option value="design">配置答案</option><option value="play">试做</option><option value="layout">调整版面</option></select>
+    <button id="undo" type="button">清除所选配对</button><button id="score" type="button" disabled>检查试做</button>
+  </div>
+  <div class="quiz"><div id="stage" aria-label="左右栏连线配对题"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 提供画布点选、移动和 ID 查找 -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script>
+<!-- @leafer-in/linker 让配对线跟随两端卡片 -->
+<script>
+  const {App,Box,Text,PointerEvent:QuizPointer}=LeaferUI
+  const {Linker}=LeaferIN.linker
+  const $=id=>document.getElementById(id)
+  const app=new App({view:$('stage'),editor:{multipleSelect:false,boxSelect:false,
+    resizeable:false,rotateable:false,skewable:false}})
+  app.tree.cacheId=true
+  const left=[['a','6 × 3'],['b','7 × 4'],['c','8 × 3']]
+  const right=[['x','24'],['y','18'],['z','28']]
+  const answers=new Map([['a','y'],['b','z']])
+  const attempts=new Map()
+  const cards=new Map()
+  const edges=new Map()
+  let armed=null
+  const current=()=>$('mode').value==='play'?attempts:answers
+
+  function card([id,text],x,y,isLeft){
+    const node=new Box({id,x,y,width:135,height:46,cornerRadius:7,fill:'#edf4fa',
+      stroke:'#9bb2c9',strokeWidth:2,editable:'single',hitChildren:false,
+      children:[new Text({text,y:12,width:135,textAlign:'center',fontSize:16,fill:'#263957'})]})
+    app.tree.add(node)
+    cards.set(id,node)
+    node.on(QuizPointer.TAP,()=>{
+      if($('mode').value==='layout')return
+      if(isLeft){armed=id;paint('请选择右栏卡片。');return}
+      if(!armed)return
+      const map=current()
+      if([...map].some(([from,to])=>from!==armed&&to===id)){paint('此右卡已被占用。先清除原配对。');return}
+      map.set(armed,id)
+      armed=null
+      paint('已建立一组配对。')
+    })
+  }
+  left.forEach((item,i)=>card(item,28,40+i*76,true))
+  right.forEach((item,i)=>card(item,417,40+i*76,false))
+
+  function paint(message){
+    for(const node of edges.values())node.destroy()
+    edges.clear()
+    const design=$('mode').value!=='play'
+    for(const [id,node] of cards){node.stroke=id===armed?'#187e6b':'#9bb2c9';node.editable=$('mode').value==='layout'?'single':false}
+    for(const [from,to] of current()){
+      const edge=new Linker({
+        startPoint:{id:from,point:'right'},endPoint:{id:to,point:'left'},
+        stroke:design?'#26816c':'#665cb4',strokeWidth:3,zIndex:-1,hittable:false
+      })
+      edges.set(from,edge)
+      app.tree.add(edge)
+    }
+    $('undo').disabled=!armed||!current().has(armed)
+    $('score').disabled=design
+    $('status').textContent=message
+  }
+  $('mode').onchange=()=>{app.editor.cancel();armed=null;paint($('mode').value==='layout'?'拖动卡片调整位置；答案键保持原值。':'已切换模式。先选左卡，再选右卡。')}
+  $('undo').onclick=()=>{current().delete(armed);paint('已清除所选配对。')}
+  $('score').onclick=()=>{
+    if(answers.size!==left.length){$('status').textContent='答案键尚未配置完整。';return}
+    const ok=[...attempts].filter(([from,to])=>answers.get(from)===to).length
+    $('status').textContent=`答对 ${ok} / ${left.length}；已作答 ${attempts.size} 项。`
+  }
+  paint('已预设两组答案，请补齐第三组。')
+</script>
+</html>

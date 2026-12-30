@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vertical dialogue in a comic balloon</title>
+<style>
+  body{margin:24px;background:#edf0ee;color:#263837;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:548px;margin:auto}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+  textarea,button{font:inherit;padding:4px 8px}
+  textarea{width:230px}
+  .panel{overflow:auto;background:#fff;border-radius:8px}
+  #stage{width:548px;height:330px;touch-action:none}
+  output{display:block;margin-top:8px}
+</style>
+<main>
+  <div class="controls">
+    <label for="copy">Dialogue</label><textarea id="copy" rows="2">要一起去找灯塔吗</textarea>
+    <button type="button" id="apply">Apply to balloon</button>
+  </div>
+  <div class="panel"><div id="stage" aria-label="Vertical dialogue in a comic balloon"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor draws the balloon and glyphs and lets the group move as one -->
+<script>
+  const {App,Box,Group,Rect,Ellipse,Path,Text}=LeaferUI
+  const $=id=>document.getElementById(id)
+  const app=new App({view:$('stage'),editor:{multipleSelect:false,boxSelect:false,
+    resizeable:false,rotateable:false,skewable:false}})
+  app.tree.add([
+    new Rect({width:548,height:330,fill:'#dae9e0'}),
+    new Ellipse({x:52,y:190,width:143,height:138,fill:'#466863'}),
+    new Ellipse({x:76,y:127,width:100,height:100,fill:'#ebc591'}),
+    new Path({path:'M 56 161 Q 120 85 180 151 Q 116 158 56 161 Z',fill:'#273e43'}),
+    new Text({x:22,y:20,text:'Lighthouse club',fontSize:15,fill:'#274a45',hittable:false})
+  ])
+  const bubble=new Box({
+    x:235,y:25,width:150,height:180,fill:'#fff',stroke:'#36605b',strokeWidth:2,
+    cornerRadius:29,editable:'single',hitChildren:false
+  })
+  bubble.add(new Path({path:'M 27 174 L 4 205 L 62 175 Z',fill:'#fff',stroke:'#36605b'}))
+  const type=new Group({hittable:false})
+  bubble.add(type)
+  app.tree.add(bubble)
+
+  const segmenter=new Intl.Segmenter('zh',{granularity:'grapheme'})
+  const inset=21, colStep=24, rowStep=23
+  const rows=Math.floor((bubble.height-2*inset)/rowStep)
+  const columns=Math.floor((bubble.width-2*inset)/colStep)
+  function place(){
+    const text=$('copy').value.replace(/\s+/g,'')
+    const glyphs=[...segmenter.segment(text)].map(part=>part.segment)
+    if(!glyphs.length || glyphs.length>rows*columns){
+      $('status').textContent=`Enter 1–${rows*columns} characters. The balloon keeps the last accepted text.`
+      return
+    }
+    for(const node of [...type.children])node.destroy()
+    glyphs.forEach((char,i)=>{
+      // Fill each column downward, then start the next column to its left.
+      const col=Math.floor(i/rows), row=i%rows
+      type.add(new Text({
+        x:bubble.width-inset-(col+1)*colStep,y:inset+row*rowStep,
+        width:colStep,height:rowStep,text:char,textAlign:'center',verticalAlign:'middle',
+        fontSize:18,fill:'#263837'
+      }))
+    })
+    $('status').textContent=`${glyphs.length} characters · ${Math.ceil(glyphs.length/rows)} columns. Drag the balloon to move it.`
+  }
+  $('apply').onclick=place
+  place()
+</script>
+</html>

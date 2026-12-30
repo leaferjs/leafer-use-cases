@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>保存画布视野</title>
+<style>
+  body { margin: 24px; background: #132337; color: white; font: 16px system-ui }
+  #view { width: 100%; height: 440px; background: #203650 }
+  button { padding: 8px 14px; margin: 10px 6px 0 0; cursor: pointer }
+</style>
+<p>拖空白平移，按住 Ctrl 滚轮缩放，拖卡片调整布局。</p>
+<div id="view"></div>
+<button id="save">保存项目</button>
+<button id="home">回到原点</button>
+<button id="load">重开项目</button>
+<p id="info"></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，管理画布和场景树 -->
+<script src="https://unpkg.com/@leafer-in/viewport@2.3.6/dist/viewport.min.js"></script> <!-- @leafer-in/viewport 处理平移缩放 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', type: 'viewport',
+    move: { drag: 'auto', scroll: false }, zoom: { min: 0.25, max: 4 } })
+  const key = 'studio-demo:project-river:v1'
+  const info = document.querySelector('#info')
+  for (const [i, fill] of ['#f4b782', '#82c9bb', '#c5b5f2'].entries()) {
+    const card = new U.Box({ id: 'v' + i, x: 60 + i * 350, y: 95, width: 260,
+      height: 250, fill, cornerRadius: 12, draggable: true, hitChildren: false })
+    card.add(new U.Text({ x: 20, y: 20, text: '方案 ' + (i + 1), fontSize: 24, fill: '#183449' }))
+    card.add(new U.Ellipse({ x: 78, y: 88, width: 104, height: 104, fill: '#fffae8' }))
+    board.add(card)
+  }
+  const view = board.zoomLayer
+  function save() {
+    // 按当前视口中心反查项目坐标，和卡片数据分开保存。
+    const scale = view.scaleX
+    const cx = (board.width / 2 - view.x) / scale
+    const cy = (board.height / 2 - view.y) / scale
+    const snapshot = { cx, cy, scale, cards: board.toJSON().children }
+    try {
+      localStorage.setItem(key, JSON.stringify(snapshot))
+      info.textContent = '已保存 · ' + scale.toFixed(2) + '×'
+    } catch {
+      info.textContent = '浏览器存储不可用'
+    }
+  }
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key))
+      if (!saved) {
+        info.textContent = '请先保存项目'
+        return
+      }
+      const { cx, cy, scale, cards } = saved
+      board.set({ children: cards })
+      view.set({ x: board.width / 2 - cx * scale, y: board.height / 2 - cy * scale,
+        scaleX: scale, scaleY: scale })
+      info.textContent = '已恢复 · ' + scale.toFixed(2) + '×'
+    } catch {
+      info.textContent = '无法恢复项目'
+    }
+  }
+  document.querySelector('#save').onclick = save
+  document.querySelector('#load').onclick = load
+  document.querySelector('#home').onclick = () => view.set({ x: 0, y: 0, scaleX: 1, scaleY: 1 })
+</script>
+</html>

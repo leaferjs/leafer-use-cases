@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>超大工程图纸怎么用框选放大？LeaferJS 视口示例</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">整图</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script src="https://unpkg.com/@leafer-in/viewport@2.3.6/dist/viewport.min.js"></script> <!-- @leafer-in/viewport 处理滚轮与触摸导航 -->
+<script src="https://unpkg.com/@leafer-in/view@2.3.6/dist/view.min.js"></script> <!-- @leafer-in/view 按区域缩放取景 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage"), type: "viewport", zoom: { min: 0.01, max: 6 }, move: { drag: false } })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const line = (points, stroke, extra = {}, parent = board) =>
+      add(new U.Line({ points, stroke, strokeWidth: 3, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const drawing=add(new U.Group())
+  rect(0,0,4000,2200,'#edf3f4',{stroke:R,strokeWidth:12},drawing)
+  for(let i=1;i<6;i++) line([i*625,0,i*625,2200],'#b7cbd5',{strokeWidth:7},drawing)
+  for(let i=1;i<4;i++) line([0,i*550,4000,i*550],'#b7cbd5',{strokeWidth:7},drawing)
+  rect(2770,440,730,545,'#d2e8df',{stroke:G,strokeWidth:16},drawing)
+  label('泵站 / P-17',2804,462,{fontSize:90},drawing)
+  dot(3105,753,120,undefined,{stroke:R,strokeWidth:10},drawing)
+  line([2925,753,3285,753],R,{strokeWidth:8},drawing)
+  const outline=rect(0,0,0,0,'rgba(255,183,84,0.30)',{visible:false,hittable:false})
+  const stage=$('stage')
+  let start
+  function bounds(a,b){return {x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),
+    width:Math.abs(a.x-b.x),height:Math.abs(a.y-b.y)}}
+  stage.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary)return
+    stage.setPointerCapture(e.pointerId)
+    start={id:e.pointerId,x:e.clientX,y:e.clientY,p:board.getPagePointByClient(e,true)}
+  }
+  stage.onpointermove=e=>{
+    if(start?.id!==e.pointerId)return
+    outline.set({...bounds(start.p,board.getPagePointByClient(e)),visible:true})
+  }
+  stage.onpointerup=e=>{
+    if(start?.id!==e.pointerId)return
+    const valid=Math.abs(e.clientX-start.x)>=8&&Math.abs(e.clientY-start.y)>=8
+    // 取景 API 接受场景坐标区域。
+    const target=bounds(start.p,board.getPagePointByClient(e))
+    outline.visible=false;start=null
+    if(valid){board.zoom(target,26);say('已放大选区')}
+  }
+  stage.onlostpointercapture=()=>{start=null;outline.visible=false}
+  const fit=()=>{board.zoom(drawing,25);say('整图视野')}
+  $('b0').onclick=fit
+  requestAnimationFrame(fit)
+</script>
+</html>

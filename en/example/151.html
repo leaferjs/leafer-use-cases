@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Turbine W07 · Rotor speed check</title>
+<style>
+  body { margin:24px; font:16px sans-serif; color:#183451 }
+  #view { width:480px; height:380px; background:#e6f4fa }
+  button { margin:10px 4px 10px 0; padding:8px 12px }
+</style>
+<div id="view"></div>
+<button id="slow">6 rpm</button><button id="fast">12 rpm</button>
+<button id="stop">Stop rotor</button><button id="lost">Signal lost</button>
+<p><output></output></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core draws the turbine -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- Animate samples one revolution with linear easing -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 480, height: 380 })
+  const ink = '#23435e'
+  board.add(new U.Path({ path: 'M234 160 L246 160 L254 345 L226 345 Z', fill: '#91aec4' }))
+  board.add(new U.Rect({ x: 0, y: 345, width: 480, height: 35, fill: '#a4cfb5' }))
+  board.add(new U.Rect({ x: 237, y: 6, width: 6, height: 14, fill: ink }))
+  const rotor = new U.Group({ x: 240, y: 160 })
+  board.add(rotor)
+  // Mark one blade in orange to identify a full revolution.
+  for (let i = 0; i < 3; i++) {
+    rotor.add(new U.Path({ path: 'M-7 0 L-16 -45 L-3 -132 L5 -130 L9 -46 L7 0 Z',
+      rotation: i * 120, fill: i === 0 ? '#e16630' : ink }))
+  }
+  board.add(new U.Ellipse({ x: 223, y: 143, width: 34, height: 34, fill: 'white', stroke: ink, strokeWidth: 4 }))
+  const turn = new LeaferIN.animate.Animate(rotor, { rotation: 360 },
+    { duration: 1, autoplay: false, easing: 'linear' })
+  let rpm = null
+  let turns = 0
+  let last = performance.now()
+  const output = document.querySelector('output')
+  function advance(now) {
+    if (rpm !== null) turns += rpm * (now - last) / 60000
+    last = now
+    turn.seek(turns % 1)
+    const value = rpm === null ? 'Signal lost' : rpm + ' rpm'
+    output.textContent = 'W07 · ' + value + ' · ' + Math.floor(turns) + ' turns · ' +
+      Math.floor((turns % 1) * 360) + '°'
+  }
+  function sample(value) {
+    // Advance to the sample time at the old speed and preserve the angle.
+    advance(performance.now())
+    rpm = value
+    advance(last)
+  }
+  document.querySelector('#slow').onclick = () => sample(6)
+  document.querySelector('#fast').onclick = () => sample(12)
+  document.querySelector('#stop').onclick = () => sample(0)
+  document.querySelector('#lost').onclick = () => sample(null)
+  function tick() {
+    advance(performance.now())
+    requestAnimationFrame(tick)
+  }
+  sample(6)
+  tick()
+</script>
+</html>

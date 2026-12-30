@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>重绘区预览</title>
+<style>
+  body { margin: 24px; background: #202739; color: white; font: 16px system-ui }
+  main { overflow: auto }
+  #view { width: 600px; height: 360px }
+  button { margin: 12px 8px 0 0; padding: 8px 12px; cursor: pointer }
+</style>
+<p>拖动红色选区，检查包装标签的覆盖范围。</p>
+<main><div id="view"></div></main>
+<button id="toggle">隐藏预览</button>
+<button id="reset">复位</button>
+<label>不透明度 <input type="range" min="10" max="80" value="40"></label>
+<pre></pre>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库与编辑器，负责移动选区 -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const scene = new U.Box({ width: 600, height: 360, fill: '#ded7c8', overflow: 'hide' })
+  app.tree.add(scene)
+  scene.add(new U.Rect({ x: 130, y: 30, width: 340, height: 300, fill: '#407b75', cornerRadius: 20 }))
+  scene.add(new U.Rect({ x: 160, y: 90, width: 280, height: 180, fill: '#fff3dc' }))
+  scene.add(new U.Text({ x: 217, y: 158, text: '松林茶社', fontSize: 36, fill: '#254451' }))
+
+  // 两块区域使用实色，只在父组设置预览透明度。
+  const overlay = new U.Group({ opacity: 0.4 })
+  scene.add(overlay)
+  const regions = [180, 280].map(x => {
+    const area = new U.Rect({ x, y: 110, width: 140, height: 136,
+      fill: '#ff274a', editable: true })
+    overlay.add(area)
+    return area
+  })
+  const slider = document.querySelector('input')
+  const toggle = document.querySelector('#toggle')
+  function report() {
+    const bounds = regions.map(r => [r.x, r.y, r.width, r.height])
+    document.querySelector('pre').textContent = slider.value + '%  ' + JSON.stringify(bounds)
+  }
+  slider.oninput = () => {
+    overlay.opacity = Number(slider.value) / 100
+    report()
+  }
+  toggle.onclick = () => {
+    app.editor.cancel()
+    overlay.visible = !overlay.visible
+    toggle.textContent = overlay.visible ? '隐藏预览' : '显示预览'
+  }
+  app.editor.on('editor.move', report)
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    regions.forEach((r, i) => r.set({ x: 180 + i * 100, y: 110 }))
+    overlay.set({ visible: true, opacity: 0.4 })
+    toggle.textContent = '隐藏预览'
+    slider.value = 40
+    report()
+  }
+  report()
+</script>
+</html>

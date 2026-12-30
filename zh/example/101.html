@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>泵站点位回放</title>
+<style>
+  body { margin: 32px; background: #102033; color: #dae8fa; font: 16px system-ui }
+  button { padding: 9px 14px; margin: 4px; cursor: pointer }
+  pre { color: #acbed4; overflow: auto }
+</style>
+<h2>冷却水站 · 模拟反馈</h2>
+<div id="view"></div>
+<button id="sample">P02 运行</button>
+<button id="bad">P02 数据无效</button>
+<button id="reload">保存并重载</button>
+<pre id="log"></pre>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供文本、场景树和 JSON 工厂 -->
+<script>
+  const kit = LeaferUI
+  const board = new kit.Leafer({ view: 'view', width: 520, height: 146 })
+
+  class PumpStatus extends kit.Text {
+    get __tag() { return 'PumpStatus' }
+
+    show(value) {
+      const valid = typeof value === 'boolean'
+      const state = valid ? (value ? '运行' : '停止') : '未知'
+      this.fill = valid ? (value ? '#57e6bb' : '#bed2ed') : '#ffca73'
+      this.text = '●  ' + this.id + '   ' + state + '\n' + this.data.point
+    }
+  }
+  PumpStatus.registerUI()
+
+  const points = new Map()
+  function mount(node) {
+    node.show(null)
+    points.set(node.data.point, node)
+    board.add(node)
+  }
+
+  for (const [index, id] of ['P01', 'P02'].entries()) {
+    mount(new PumpStatus({
+      id, x: 8 + index * 246, y: 26, fontSize: 20,
+      data: { point: 'CW.' + id + '.RUN' }
+    }))
+  }
+
+  function receive(point, value) {
+    points.get(point)?.show(value)
+  }
+  receive('CW.P01.RUN', false)
+  receive('CW.P02.RUN', false)
+  document.querySelector('#sample').onclick = () => receive('CW.P02.RUN', true)
+  document.querySelector('#bad').onclick = () => receive('CW.P02.RUN', '0')
+
+  document.querySelector('#reload').onclick = () => {
+    // 只保存组态，丢弃上次采样生成的文字和颜色。
+    const records = Array.from(points.values(), node => {
+      const { tag, id, x, y, fontSize, data } = node.toJSON()
+      return { tag, id, x, y, fontSize, data }
+    })
+    const json = JSON.stringify(records, null, 2)
+    document.querySelector('#log').textContent = json
+    board.removeAll()
+    points.clear()
+    // 用新实例重建索引，等待下一条有效反馈。
+    for (const record of JSON.parse(json)) mount(kit.UI.one(record))
+  }
+</script>
+</html>

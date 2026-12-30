@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sync shape creation, movement and deletion across two LeaferJS views with Yjs</title>
+<style>
+  body { margin: 5vh auto; width: 680px; background: #edf2f6; color: #18334a; font: 16px system-ui }
+  button, input { padding: 9px 14px; margin: 0 6px 12px 0; border: 0; border-radius: 8px; font: inherit }
+  button { background: #125665; color: white; cursor: pointer }
+  #stage { background: white; border-radius: 16px; overflow: hidden; height: 380px }
+  output { display: block; margin: 16px 0; font-variant-numeric: tabular-nums }
+</style>
+<button id="add">Add on A</button><button id="del">Delete on B</button>
+<div id="stage"></div>
+<output id="info"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui canvas and shapes -->
+<script type="module">
+  import * as Y from 'https://esm.sh/yjs@13.6.27?bundle' // Shared documents
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const { Leafer, Rect, Text, Box, Line } = LeaferUI
+  const board = new Leafer({ view: $('stage'), type: 'design' })
+  function label(text, x, y, fontSize = 18, fill = '#18334a') {
+    const node = new Text({ text, x, y, fontSize, fill, hittable: false })
+    board.add(node)
+    return node
+  }
+
+  function client(x, name) {
+    const doc = new Y.Doc()
+    const shapes = doc.getMap('shapes')
+    const panel = new Box({ x, y: 55, width: 310, height: 300, fill: '#e8eff4' })
+    board.add(panel)
+    label(name, x, 18)
+    const note = new Rect({ width: 95, height: 70, fill: '#f7bd48',
+      cornerRadius: 8, draggable: true, visible: false })
+    panel.add(note)
+    shapes.observe(() => {
+      const point = shapes.get('n1')
+      note.visible = !!point
+      if (point) note.set(point)
+      say(name + ' · ' + (point ? point.x + ', ' + point.y : 'Deleted'))
+    })
+    note.on('drag.end', () => {
+      if (shapes.has('n1')) shapes.set('n1', {
+        x: Math.max(0, Math.min(215, Math.round(note.x))),
+        y: Math.max(0, Math.min(230, Math.round(note.y)))
+      })
+    })
+    return { doc, shapes }
+  }
+  const a = client(20, 'A'), b = client(350, 'B')
+  // Simulate transport locally and skip echoes.
+  for (const [from, to] of [[a,b], [b,a]]) {
+    from.doc.on('update', (bytes, origin) => {
+      if (origin !== 'peer') Y.applyUpdate(to.doc, bytes, 'peer')
+    })
+  }
+  $('add').onclick = () => a.shapes.set('n1', { x: 25, y: 25 })
+  $('del').onclick = () => b.shapes.delete('n1')
+</script>
+</html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Video frame chain</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; background: #142038; color: #e7effa }
+  main { overflow: auto }
+  #view { width: 740px; height: 312px }
+  button { padding: 8px 12px; margin-right: 6px; cursor: pointer }
+</style>
+<p>Drag the middle frame and check both links.</p>
+<main><div id="view"></div></main>
+<button id="replace">Replace middle frame</button>
+<button id="remove">Clear middle frame</button>
+<button id="reset">Restore asset</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and editor for moving frame cards -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script> <!-- @leafer-in/linker for binding adjacent frame endpoints -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const board = app.tree
+  const frames = [
+    { id: 'A', asset: 'bud', size: 14 },
+    { id: 'B', asset: 'half', size: 30 },
+    { id: 'C', asset: 'bloom', size: 46 }
+  ]
+  frames.forEach((frame, i) => {
+    const box = new U.Box({ id: frame.id, x: 20 + i * 270, y: 80, width: 160, height: 156,
+      fill: '#304666', cornerRadius: 14, editable: true, hitChildren: false })
+    board.add(box)
+    frame.dot = new U.Ellipse({ fill: '#f79f94' })
+    frame.caption = new U.Text({ x: 16, y: 116, fontSize: 16, fill: 'white' })
+    box.add(frame.dot)
+    box.add(frame.caption)
+    if (i) {
+      board.add(new LeaferIN.linker.Linker({
+        startPoint: { id: frames[i - 1].id, point: 'right' },
+        endPoint: { id: frame.id, point: 'left' },
+        lineType: 'straight', stroke: '#83ded0', strokeWidth: 3, hittable: false
+      }))
+    }
+  })
+
+  function refresh() {
+    const jobs = []
+    frames.forEach((frame, i) => {
+      const r = frame.size
+      frame.dot.set({ visible: !!frame.asset, x: 80 - r, y: 56 - r, width: r * 2, height: r * 2 })
+      frame.caption.text = frame.id + ' · ' + (frame.asset || 'Missing')
+      if (!i) return
+      // Pair adjacent frames so the end of one clip starts the next.
+      const prev = frames[i - 1]
+      jobs.push(prev.asset && frame.asset
+        ? prev.asset + ' → ' + frame.asset : 'Waiting for frame')
+    })
+    document.querySelector('pre').textContent = jobs.join('\n')
+  }
+  function middle(asset, size) {
+    Object.assign(frames[1], { asset, size })
+    refresh()
+  }
+  document.querySelector('#replace').onclick = () => middle('early', 22)
+  document.querySelector('#remove').onclick = () => middle(null, 0)
+  document.querySelector('#reset').onclick = () => middle('half', 30)
+  refresh()
+</script>
+</html>

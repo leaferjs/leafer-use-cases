@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG retrieval and citation graph</title>
+<style>
+  body { margin: 24px; background: #edf1f6; color: #21354a; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 744px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0 }
+  button { font: inherit; padding: 5px 10px; background: #fff; color: inherit;
+    border: 1px solid #73849a; border-radius: 5px }
+  .preview { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 744px; height: 318px; touch-action: none }
+  output { display: block; margin: 8px 0 }
+</style>
+<main>
+  <div class="controls">
+    <button id="broken" type="button" aria-pressed="false">Simulate missing citation</button>
+    <span>Dashed lines show retrieval. Solid lines show citations. Drag a candidate to rearrange it.</span>
+  </div>
+  <div class="preview"><div id="stage" aria-label="RAG retrieval and citation graph"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor bundles the core, the graphics editor for moving nodes, and the find plugin for ID lookups -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script>
+<!-- @leafer-in/linker binds connector endpoints to node IDs -->
+<script>
+  const { App, Box, Text } = LeaferUI
+  const { Linker } = LeaferIN.linker
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'),
+    editor: { multipleSelect: false, boxSelect: false, resizeable: false,
+      rotateable: false, skewable: false }
+  })
+  app.tree.cacheId = true
+
+  // The retrieval candidates and answer citation come from separate fields in the run trace.
+  const chunks = [
+    { id: 'C-1', score: 0.91, excerpt: 'The desk is open until 10 p.m.' },
+    { id: 'C-2', score: 0.82, excerpt: 'Return rehearsal room keys by 9 p.m. the same day.' },
+    { id: 'C-3', score: 0.74, excerpt: 'Book rehearsal rooms up to seven days in advance.' }
+  ]
+  const chunksById = new Map(chunks.map(chunk => [chunk.id, chunk]))
+  const caseData = { questionId: 'Q-17', answerId: 'A-17', citationId: 'C-2' }
+
+  function makeBox(id, x, y, heading, text, fill, editable = false) {
+    const body = new Text({
+      x: 12, y: 36, width: 178, text, fontSize: 14, fill: '#21354a'
+    })
+    const node = new Box({
+      id, x, y, width: 202, height: 82, fill, cornerRadius: 8, editable, hitChildren: false,
+      children: [
+        new Text({ x: 12, y: 11, text: heading, fontSize: 13, fill: '#385878' }),
+        body
+      ]
+    })
+    app.tree.add(node)
+    return body
+  }
+
+  function connect(from, to, kind) {
+    const citation = kind === 'citation'
+    const line = new Linker({
+      startPoint: { id: from, point: 'right', direction: 'right' },
+      endPoint: { id: to, point: 'left', direction: 'left' },
+      lineType: 'curve', stroke: citation ? '#077e69' : '#8498af',
+      strokeWidth: citation ? 3 : 2, dashPattern: citation ? [] : [5, 5],
+      zIndex: -1, hittable: false
+    })
+    app.tree.add(line)
+    return line
+  }
+
+  makeBox(caseData.questionId, 20, 121, 'Question · Q-17', 'When must I return the rehearsal room key?', '#e7eff9')
+  chunks.forEach((chunk, index) => {
+    makeBox(chunk.id, 270, 18 + index * 98,
+      `${chunk.id} · Score ${chunk.score.toFixed(2)}`, chunk.excerpt, '#e8edf3', true)
+    connect(caseData.questionId, chunk.id, 'retrieval')
+  })
+  const answer = makeBox(caseData.answerId, 520, 121, 'Answer · A-17', '', '#d9f1e9')
+  let citationLine = null
+
+  function showCitation() {
+    const { citationId, answerId } = caseData
+    const chunk = chunksById.get(citationId)
+    answer.text = `Return it by 9 p.m. that day. [${citationId}]`
+    if (citationLine) citationLine.destroy()
+    // Keep the citation ID and show the error when the run has no matching chunk.
+    citationLine = chunk ? connect(chunk.id, answerId, 'citation') : null
+    $('status').textContent = chunk
+      ? `Resolved citation ${chunk.id} · ${chunk.excerpt}`
+      : `Citation ${citationId} has no matching candidate in this run. Check the raw citation and retrieval trace.`
+  }
+  $('broken').onclick = () => {
+    const broken = caseData.citationId === 'C-2'
+    caseData.citationId = broken ? 'C-9' : 'C-2'
+    $('broken').setAttribute('aria-pressed', broken)
+    showCitation()
+  }
+  showCitation()
+</script>
+</html>

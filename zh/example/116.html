@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>播放头预览</title>
+<style>
+  body { background: #162033; color: white; margin: 24px; font: 16px system-ui }
+  main { overflow: auto }
+  button { padding: 8px 16px; cursor: pointer }
+</style>
+<p>拖动橙色播放头，预览标题入场。</p>
+<main><div id="view"></div></main>
+<button>播放</button>
+<output></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，绘制预览与时间尺 -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- @leafer-in/animate 定位标题动画 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 640, height: 320 })
+  const left = 60, lengthPx = 520, duration = 4000
+  board.add(new U.Rect({ width: 640, height: 196, fill: '#263854', cornerRadius: 14 }))
+  const title = new U.Text({ x: 40, y: 68, fontSize: 38, fill: '#b8f5d3', text: '夜间电台' })
+  board.add(title)
+  const motion = title.animate({ x: 400 },
+    { duration: duration / 1000, autoplay: false, easing: 'linear' })
+  board.add(new U.Rect({ x: left, y: 250, width: lengthPx, height: 4, fill: '#788caa' }))
+  for (let i = 0; i <= 4; i++) {
+    board.add(new U.Text({ x: left + i * 130 - 8, y: 276, text: i + 's',
+      fontSize: 16, fill: 'white' }))
+  }
+  const head = new U.Rect({ y: 218, width: 24, height: 48, fill: '#ff9658', cornerRadius: 6 })
+  board.add(head)
+  const button = document.querySelector('button')
+  let time = 0, frame = null, startTime
+  function seek(ms) {
+    time = Math.max(0, Math.min(duration, Math.round(ms)))
+    head.x = left + lengthPx * time / duration - 12
+    motion.seek(time / 1000)
+    document.querySelector('output').textContent = time + ' ms'
+  }
+  function pause() {
+    cancelAnimationFrame(frame)
+    frame = null
+    button.textContent = '播放'
+  }
+
+  // 从起拖时刻累计位移，保留手指按下时与手柄中心的距离。
+  head.on('drag.start', () => {
+    pause()
+    startTime = time
+  })
+  const scrub = e => seek(startTime + e.totalX * duration / lengthPx)
+  head.on('drag', scrub)
+  head.on('drag.end', scrub)
+
+  button.onclick = () => {
+    if (frame !== null) return pause()
+    const origin = performance.now() - (time === duration ? 0 : time)
+    button.textContent = '暂停'
+    function tick() {
+      seek(performance.now() - origin)
+      if (time === duration) pause()
+      else frame = requestAnimationFrame(tick)
+    }
+    tick()
+  }
+  seek(0)
+</script>
+</html>

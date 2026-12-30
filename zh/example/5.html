@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>对话式包装设计画布</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #f7f2eb; color: #302742; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 480px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #e7deec }
+  #stage { width: 480px; height: 308px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>对话式包装设计画布</h1>
+  <div class="controls">
+    <button id="draft">生成包装初稿</button>
+    <button id="revise" disabled>改成莓果色</button>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布与场景元素 -->
+<script>
+  const { Leafer: LeaferCanvas, Frame, Rect, Ellipse, Group, Text, DragEvent: LeaferDrag } = LeaferUI
+  const board = new LeaferCanvas({ view: document.querySelector('#stage'), type: 'design' })
+  const draftButton = document.querySelector('#draft')
+  const reviseButton = document.querySelector('#revise')
+  const status = document.querySelector('#status')
+  status.textContent = '先生成一份模拟初稿。'
+
+  // 这是本地模拟的对话结果。产品按稳定 ID 找到对应图层。
+  const firstReply = { artworkFill: '#8fae94', badge: { x: 184, y: 202 } }
+  const nextReply = { layerId: 'artwork', fill: '#bb7194' }
+  const layers = new Map()
+
+  function describe(message) {
+    const badge = layers.get('badge')
+    const fill = layers.get('artwork').fill
+    status.textContent = message + ' 徽章位置 (' + Math.round(badge.x) + ', '
+      + Math.round(badge.y) + ') · 主图颜色 ' + fill
+  }
+
+  draftButton.onclick = () => {
+    const scene = new Frame({ x: 76, y: 20, width: 328, height: 268, fill: '#352b49' })
+    const artwork = new Ellipse({ x: 70, y: 87, width: 185, height: 132, fill: firstReply.artworkFill })
+    const badge = new Group({ ...firstReply.badge, draggable: true, hitChildren: false })
+    badge.add(new Rect({ width: 125, height: 34, cornerRadius: 7, fill: '#ffe4b2' }))
+    badge.add(new Text({ x: 10, y: 9, text: '小批次烘焙', fontSize: 13, fill: '#352b49' }))
+    badge.on(LeaferDrag.END, () => describe(''))
+    scene.add(artwork)
+    scene.add(new Text({ x: 24, y: 22, text: '山间拼配', fontSize: 30, fill: '#fff6e9' }))
+    scene.add(new Text({ x: 25, y: 64, text: '浅烘焙咖啡豆', fontSize: 14, fill: '#f3cfad' }))
+    scene.add(badge)
+    board.add(scene)
+    layers.set('artwork', artwork)
+    layers.set('badge', badge)
+    draftButton.disabled = true
+    reviseButton.disabled = false
+    describe('初稿已生成。拖动浅色徽章，再改成莓果色。')
+  }
+
+  reviseButton.onclick = () => {
+    // 只更新这条指令指定的图形属性。
+    layers.get(nextReply.layerId).fill = nextReply.fill
+    describe('已替换主图配色。徽章仍在手动摆放的位置。')
+  }
+</script>
+</html>

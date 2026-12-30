@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Storyboard cast references</title>
+<style>
+  body { margin: 24px; background: #192037; color: white; font: 16px system-ui }
+  main { overflow: auto }
+  button { padding: 8px 14px; margin-right: 8px; cursor: pointer }
+</style>
+<p>Select one or more shots, then choose a costume reference.</p>
+<main><div id="view"></div></main>
+<button id="amber">Assign amber coat</button>
+<button id="blue">Assign blue coat</button>
+<button id="clear">Unlink</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core for images, containers and tap events -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: "view", width: 690, height: 234 })
+  function portrait(color) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="124" height="124">
+      <rect width="124" height="124" rx="16" fill="#eee7da"/>
+      <circle cx="62" cy="48" r="37" fill="#33273a"/>
+      <circle cx="62" cy="53" r="28" fill="#f3b08d"/>
+      <path d="M32 51Q34 6 80 25L94 49Q66 45 57 33Q49 46 32 51" fill="#33273a"/>
+      <path d="M14 124Q18 82 62 82Q106 82 110 124" fill="${color}"/>
+      <path d="M50 52v6M74 52v6" stroke="#33273a" stroke-width="4"/>
+    </svg>`
+    return 'data:image/svg+xml,' + encodeURIComponent(svg)
+  }
+  const assets = { amber: portrait('#dc803b'), blue: portrait('#4775bf') }
+  const selected = new Set()
+  const shots = new Map()
+  const log = document.querySelector('pre')
+
+  function refresh() {
+    const lines = []
+    for (const [id, shot] of shots) {
+      shot.box.stroke = selected.has(id) ? '#82ffe1' : '#425273'
+      lines.push(id + '  ' + (shot.ref || 'Unassigned'))
+    }
+    log.textContent = 'Selected ' + selected.size + '\n' + lines.join('\n')
+  }
+
+  for (const [i, id] of ['S01', 'S02', 'S03'].entries()) {
+    const box = new U.Box({ x: 10 + i * 230, y: 10, width: 210, height: 206,
+      fill: '#293650', cornerRadius: 14, strokeWidth: 3, hitChildren: false })
+    box.add(new U.Text({ x: 42, y: 14, text: id, fill: 'white', fontSize: 18 }))
+    board.add(box)
+    shots.set(id, { box, ref: null, image: null })
+    // Tapping the image or border toggles the same shot ID.
+    box.on('tap', () => {
+      if (selected.has(id)) selected.delete(id)
+      else selected.add(id)
+      refresh()
+    })
+  }
+
+  function assign(ref) {
+    if (!selected.size) {
+      log.textContent = 'Select a shot first'
+      return
+    }
+    for (const id of selected) {
+      const shot = shots.get(id)
+      if (shot.image) shot.image.remove()
+      shot.ref = ref
+      // Give each shot its own image element with a shared asset URL.
+      shot.image = ref ? new U.Image({ x: 42, y: 54, width: 124, height: 124,
+        url: assets[ref] }) : null
+      if (shot.image) shot.box.add(shot.image)
+    }
+    selected.clear()
+    refresh()
+  }
+  document.querySelector('#amber').onclick = () => assign('amber')
+  document.querySelector('#blue').onclick = () => assign('blue')
+  document.querySelector('#clear').onclick = () => assign(null)
+  refresh()
+</script>
+</html>

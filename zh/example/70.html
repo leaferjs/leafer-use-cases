@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>审批流程设计器怎么拖放审批人生成串行和并行分支？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const A = "#ffb754"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const path = (data, extra = {}, parent = board) =>
+      add(new U.Path({ path: data, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const origin={x:22,y:150}
+  const zones=[{y:41,name:'串行'},{y:203,name:'并行'}]
+  zones.forEach(({y,name})=>{rect(163,y,142,112,P,{cornerRadius:10});label(name,181,y+41)})
+  const graph=add(new U.Group({x:337,y:45}))
+  const card=add(new U.Box({...origin,width:115,height:56,fill:A,draggable:true,cornerRadius:9}))
+  label('法务',22,16,{},card)
+  let mode=0
+  function render(){
+    graph.removeAll()
+    const roles=mode===0?[[85,113],[168,113]]:[[125,66],[125,185]]
+    const [finance,legal]=roles
+    const route=mode===0?'M23 134 H274':'M23 134 H80 V87 H221 V206 H80 V134 M221 134 H274'
+    path(route,{stroke:G,strokeWidth:4},graph)
+    ;[[14,113,'开始'],[...finance,'财务'],[...legal,'法务'],[241,113,'结束']].forEach(([x,y,name])=>{
+      rect(x,y,72,42,P,{cornerRadius:6},graph)
+      label(name,x+6,y+8,{fontSize:14},graph)
+    })
+    say(zones[mode].name)
+  }
+  card.on(U.DragEvent.END,()=>{
+    const x=card.x+card.width/2,y=card.y+card.height/2
+    // 只有落在规则区内才改变审批拓扑。
+    const index=zones.findIndex(z=>x>=163&&x<=305&&y>=z.y&&y<=z.y+112)
+    if(index>=0){mode=index;render()}
+    card.set(origin)
+  })
+  render()
+</script>
+</html>

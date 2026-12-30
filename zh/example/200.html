@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>可调点距的数字手账页</title>
+<style>
+  body{margin:24px;background:#eaf0e9;color:#294437;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:560px;margin:auto}
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0}
+  select{font:inherit;padding:4px}
+  .book{overflow:auto;background:#e1e9dc;border-radius:8px}
+  #stage{width:560px;height:378px;touch-action:none}
+  output{display:block;margin-top:8px}
+</style>
+<main>
+  <p>拖动便签，再改点距，检查笔记是否留在原位。</p>
+  <div class="controls">
+    <label for="step">点距</label>
+    <select id="step"><option value="3">3 mm</option><option value="5" selected>5 mm</option><option value="8">8 mm</option></select>
+    <label><input id="show" type="checkbox" checked> 显示点阵</label>
+  </div>
+  <div class="book"><div id="stage" aria-label="可调点距的数字手账页"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 提供路径、画板裁剪和便签拖动 -->
+<script>
+  const {App,Frame,Box,Path,Text}=LeaferUI
+  const $=id=>document.getElementById(id)
+  const app=new App({view:$('stage'),editor:{multipleSelect:false,boxSelect:false,
+    resizeable:false,rotateable:false,skewable:false}})
+  const paper=new Frame({x:26,y:22,width:508,height:332,fill:'#fcf9eb',cornerRadius:6})
+  const dots=new Path({fill:'#92ab9c',hittable:false})
+  const note=new Box({x:68,y:78,width:194,height:86,fill:'#d6e7d9',stroke:'#9ab5a2',
+    cornerRadius:8,editable:'single',hitChildren:false,children:[
+      new Text({x:11,y:11,text:'周末散步清单',fontSize:17,fill:'#294437'}),
+      new Text({x:11,y:43,text:'河堤 · 老桥 · 集市',fontSize:13,fill:'#486153'})
+    ]})
+  paper.add([dots,note])
+  app.tree.add(paper)
+  const mmToScene=4, inset=24, radius=1.3
+
+  function drawDots(){
+    const pitch=Number($('step').value)*mmToScene
+    const commands=[]
+    // 纸张局部原点和页边距保持不变，只调整相邻点的距离。
+    for(let y=inset;y<=paper.height-inset;y+=pitch)for(let x=inset;x<=paper.width-inset;x+=pitch){
+      // 为每个圆开始独立子路径，避免相邻圆之间被填充。
+      commands.push(`M ${x+radius} ${y} P ${x} ${y} ${radius} Z`)
+    }
+    dots.path=commands.join(' ')
+    dots.visible=$('show').checked
+    $('status').textContent=dots.visible?`点距 ${$('step').value} mm · 预览间隔 ${pitch} px · ${commands.length} 个点`:'已隐藏点阵，便签保持原位。'
+  }
+  $('step').onchange=drawDots
+  $('show').onchange=drawDots
+  drawDots()
+</script>
+</html>

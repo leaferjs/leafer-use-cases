@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>拖线创建节点</title>
+<style>
+  body { background: #10182a; color: #dce9ff; margin: 24px; font: 16px system-ui }
+  main { overflow: auto }
+  button { padding: 8px 14px; margin-right: 8px; cursor: pointer }
+</style>
+<p>从青色输出口拖到右侧空白处，松手后选择节点。</p>
+<main><div id="view"></div></main>
+<p id="hint" aria-live="polite"></p>
+<div id="menu"></div>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供拖拽事件和图形元素 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 740, height: 360, fill: '#1b2840' })
+  const hint = document.querySelector('#hint')
+  const menu = document.querySelector('#menu')
+  const catalog = [
+    { name: '放大', input: 'image' },
+    { name: '去背景', input: 'image' },
+    { name: '翻译', input: 'text' }
+  ]
+  const source = { id: 'n0', x: 40, y: 140, name: '生成图片', output: 'image' }
+  const nodes = [source]
+  const edges = []
+  const wires = new U.Group({ hittable: false })
+  board.add(wires)
+  function card(node) {
+    board.add(new U.Rect({ x: node.x, y: node.y, width: 160, height: 80,
+      cornerRadius: 12, fill: '#344967' }))
+    board.add(new U.Text({ x: node.x + 16, y: node.y + 26, text: node.name,
+      fontSize: 18, fill: 'white' }))
+  }
+  card(source)
+  const port = new U.Ellipse({ x: 188, y: 168, width: 24, height: 24, fill: '#62e7cf' })
+  board.add(port)
+  const preview = new U.Line({ strokeWidth: 3, hittable: false })
+  wires.add(preview)
+
+  // 落点是新卡片左边的输入口。为卡片上下各留 40 像素。
+  function allowed(x, y) {
+    return x >= 240 && x <= 580 && y >= 40 && y <= 320 &&
+      nodes.every(n => x + 160 <= n.x || x >= n.x + 160 ||
+        y + 40 <= n.y || y - 40 >= n.y + 80)
+  }
+  function clearDraft() {
+    preview.visible = false
+    menu.replaceChildren()
+    hint.textContent = '已连接 ' + edges.length
+  }
+  function option(name, action) {
+    const button = document.createElement('button')
+    button.textContent = name
+    button.onclick = action
+    menu.append(button)
+  }
+
+  port.on('drag.start', clearDraft)
+  port.on('drag', ({ x, y }) => {
+    preview.points = [200, 180, x, y]
+    preview.visible = true
+    preview.stroke = allowed(x, y) ? '#62e7cf' : '#ff8979'
+  })
+  port.on('drag.end', ({ x, y }) => {
+    clearDraft()
+    if (!allowed(x, y)) {
+      hint.textContent = '空间不足，请换个位置'
+      return
+    }
+    preview.points = [200, 180, x, y]
+    preview.stroke = '#62e7cf'
+    preview.visible = true
+    hint.textContent = '选择接收图片的节点'
+    for (const item of catalog.filter(item => item.input === source.output)) {
+      option(item.name, () => {
+        // 选定类型后才同时提交节点和连线。
+        const node = { ...item, id: 'n' + nodes.length, x, y: y - 40 }
+        nodes.push(node)
+        edges.push({ from: source.id, to: node.id })
+        wires.add(new U.Line({ points: [200, 180, x, y], stroke: '#62e7cf', strokeWidth: 3 }))
+        card(node)
+        clearDraft()
+      })
+    }
+    option('取消', clearDraft)
+  })
+  clearDraft()
+</script>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>素材目录分区</title>
+<style>
+  body { margin: 24px; background: #eef3f6; color: #203957; font: 16px system-ui }
+  main { overflow: auto; max-height: 480px; border: 2px dashed #95adbf }
+  button { padding: 8px 14px; margin-right: 12px; cursor: pointer }
+</style>
+<p>将文件夹拖到虚线框，或选择本地目录。</p>
+<button>载入样例</button>
+<input type="file" webkitdirectory multiple aria-label="选择目录">
+<p id="status"></p>
+<main><div id="view"></div></main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，绘制分类与相对路径 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 840, height: 240 })
+  const statusLine = document.querySelector('#status')
+  const zone = document.querySelector('main')
+  let revision = 0
+
+  function render(paths) {
+    const groups = [[], [], []]
+    for (const path of paths.sort()) {
+      const i = /\.(png|jpe?g|webp)$/i.test(path) ? 0 : /\.(mp4|mov|webm)$/i.test(path) ? 1 : 2
+      groups[i].push(path)
+    }
+    board.removeAll()
+    board.height = Math.max(240, 80 + Math.max(...groups.map(g => g.length)) * 48)
+    groups.forEach((list, i) => {
+      const col = new U.Group({ x: 10 + 276 * i, y: 12 })
+      board.add(col)
+      col.add(new U.Text({ text: ['图片', '视频', '其他'][i] + ' · ' + list.length,
+        fontSize: 18, fill: '#203957' }))
+      list.forEach((path, j) => {
+        const row = new U.Box({ y: 38 + j * 48, width: 264, height: 40,
+          fill: 'white', cornerRadius: 7, overflow: 'hide', data: { path } })
+        row.add(new U.Text({ text: path, x: 10, y: 10, fontSize: 14, fill: '#203957' }))
+        col.add(row)
+      })
+    })
+    statusLine.textContent = '文件数 ' + paths.length
+  }
+
+  async function walk(entry, paths) {
+    if (entry.isFile) {
+      paths.push(entry.fullPath.slice(1))
+      return
+    }
+    const reader = entry.createReader()
+    // 同一个目录可能分多批返回，空批次才代表读完。
+    while (true) {
+      const batch = await new Promise((ok, fail) => reader.readEntries(ok, fail))
+      if (!batch.length) break
+      for (const child of batch) await walk(child, paths)
+    }
+  }
+  zone.ondragover = e => e.preventDefault()
+  zone.ondrop = async e => {
+    e.preventDefault()
+    const current = ++revision
+    // 在事件内同步取得所有入口，再异步遍历。
+    const roots = Array.from(e.dataTransfer.items, item => item.webkitGetAsEntry?.()).filter(Boolean)
+    if (!roots.length) {
+      statusLine.textContent = '无法读取拖入的目录，请用选择目录'
+      return
+    }
+    statusLine.textContent = '正在读取目录'
+    try {
+      const paths = []
+      for (const root of roots) await walk(root, paths)
+      if (current === revision) render(paths)
+    } catch {
+      if (current === revision) statusLine.textContent = '目录读取失败，请重新选择'
+    }
+  }
+  document.querySelector('input').onchange = e => {
+    revision++
+    render(Array.from(e.target.files, f => f.webkitRelativePath || f.name))
+  }
+  function sample() {
+    revision++
+    render(['kit/a/cover.PNG', 'kit/b/cover.PNG', 'kit/cut.mp4', 'kit/notes.txt'])
+  }
+  document.querySelector('button').onclick = sample
+  sample()
+</script>
+</html>

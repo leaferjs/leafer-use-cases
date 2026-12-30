@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>周末市集 · 长图校样</title>
+<style>
+  body { margin:24px; background:#eceee7; color:#204c41; font:16px sans-serif }
+  button { padding:8px 14px; margin-bottom:12px }
+  #view { width:420px; background:#fffdf4 }
+</style>
+<button id="long">换成长标题</button>
+<button id="large">放大所有小标题</button>
+<button id="reset">还原</button>
+<div id="view"></div>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，文字测量 -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script> <!-- Flow 纵向排版 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 420, height: 500 })
+  const column = new LeaferIN.flow.Flow({ x: 30, y: 30, flow: 'y', gap: 16 })
+  board.add(column)
+
+  // 模拟模型返回的有序段落，样式由模板决定
+  const blocks = [
+    ['title', '河岸周末市集'],
+    ['section', '上午 · 旧书交换'],
+    ['body', '带一本读过的书，在北门领取交换券。'],
+    ['section', '下午 · 木工体验'],
+    ['body', '沿河走到白色帐篷，领取工具包。']
+  ]
+  const nodes = blocks.map(() => {
+    const node = new U.Text({ width: 360, textWrap: 'normal', fill: '#164d40' })
+    column.add(node)
+    return node
+  })
+  let expanded = false
+  let large = false
+
+  function render() {
+    const scale = { title: [36, 50], section: large ? [28, 42] : [22, 32], body: [16, 26] }
+    blocks.forEach(([role, copy], i) => {
+      const [fontSize, lineHeight] = scale[role]
+      const text = expanded && i === 1 ? '上午 · 带上一本旧书，来河岸交换一段旅行故事' : copy
+      nodes[i].set({ text, fontSize, lineHeight, fontWeight: role === 'body' ? 400 : 700 })
+    })
+    // 读取布局后的高度，保留上下各 30 像素
+    board.height = Math.ceil(column.getBounds('box', 'local').height) + 60
+  }
+  document.querySelector('#long').onclick = () => { expanded = true; render() }
+  document.querySelector('#large').onclick = () => { large = true; render() }
+  document.querySelector('#reset').onclick = () => { expanded = large = false; render() }
+  render()
+</script>
+</html>

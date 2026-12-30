@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>末班渡轮分镜台</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #f2edf5; color: #382b47; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 584px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #e1d8eb }
+  #stage { width: 584px; height: 238px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>末班渡轮分镜台</h1>
+  <div class="controls">
+    <button id="reset">恢复剧本顺序</button>
+    <span>横向拖动镜头卡改变顺序。</span>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布与场景元素 -->
+<script>
+  const { Leafer: LeaferCanvas, Group, Text, Rect, Path, DragEvent: LeaferDrag } = LeaferUI
+  const board = new LeaferCanvas({ view: document.querySelector('#stage'), type: 'design' })
+  const status = document.querySelector('#status')
+  const firstX = 18
+  const step = 190
+
+  // 模拟模型拆解的镜头数据。剪辑顺序用同一批稳定 ID 保存。
+  const scenes = [
+    { label: '场次 A · 码头', shots: [
+      { id: 'A01', title: '远景 · 空码头', color: '#385b72',
+        art: 'M 10 75 L 70 50 L 155 50 L 155 75 Z' },
+      { id: 'A02', title: '近景 · 回望', color: '#666a93',
+        art: 'M 64 71 Q 82 12 104 39 Q 117 59 97 71 Z' }
+    ] },
+    { label: '场次 B · 候船室', shots: [
+      { id: 'B01', title: '特写 · 船票', color: '#865f82',
+        art: 'M 42 28 L 118 28 L 118 65 L 42 65 Z M 55 46 L 96 46' }
+    ] }
+  ]
+  const shots = scenes.flatMap(scene => scene.shots.map(shot => ({ ...shot, scene: scene.label })))
+  const cards = new Map()
+  let order = shots.map(shot => shot.id)
+
+  function layout() {
+    order.forEach((id, index) => { cards.get(id).x = firstX + index * step })
+    status.textContent = '当前剪辑顺序 · ' + order.join(' → ')
+  }
+
+  for (const shot of shots) {
+    // 一个组包含画面、镜头号、场次和简述。
+    const card = new Group({ y: 26, draggable: 'x', hitChildren: false })
+    card.add(new Rect({ width: 168, height: 184, cornerRadius: 10, fill: '#fffaf7' }))
+    card.add(new Rect({ x: 8, y: 8, width: 152, height: 92, cornerRadius: 6, fill: shot.color }))
+    card.add(new Path({ x: 5, y: 8, path: shot.art, fill: '#eee0bd', stroke: '#eee0bd' }))
+    card.add(new Text({ x: 12, y: 109, text: shot.id, fontSize: 15, fill: '#59466a' }))
+    card.add(new Text({ x: 12, y: 131, text: shot.scene, fontSize: 13, fill: '#59466a' }))
+    card.add(new Text({ x: 12, y: 151, text: shot.title, fontSize: 14, fill: '#382b47' }))
+    card.on(LeaferDrag.START, () => { card.zIndex = 1 })
+    card.on(LeaferDrag.END, () => {
+      // 用最近槽位决定插入索引，然后重新排布所有卡片。
+      const nearest = Math.round((card.x - firstX) / step)
+      const target = Math.max(0, Math.min(nearest, order.length - 1))
+      order.splice(order.indexOf(shot.id), 1)
+      order.splice(target, 0, shot.id)
+      card.zIndex = 0
+      layout()
+    })
+    cards.set(shot.id, card)
+    board.add(card)
+  }
+
+  document.querySelector('#reset').onclick = () => {
+    order = shots.map(shot => shot.id)
+    layout()
+  }
+  layout()
+</script>
+</html>

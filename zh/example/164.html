@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>仓库货位周转热图</title>
+<style>
+  body { margin: 24px; background: #edf3f1; color: #19372f; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 620px; margin: auto }
+  .controls, #legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 }
+  select { font: inherit; padding: 4px; color: inherit; background: #fff; border: 1px solid #788e83 }
+  #legend span { padding: 3px 8px; border-radius: 4px }
+  .map { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 620px; height: 300px }
+  output { display: block; margin: 8px 0 }
+</style>
+<main>
+  <div class="controls">
+    <label for="period">统计周</label>
+    <select id="period">
+      <option value="recent">最近 7 天</option>
+      <option value="prior">前一段 7 天</option>
+    </select>
+    <label for="slot">货位</label>
+    <select id="slot"></select>
+  </div>
+  <div id="legend" aria-label="周转速度图例"></div>
+  <div class="map"><div id="stage" aria-label="仓库货位周转热图"></div></div>
+  <output id="detail" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui 主库提供矩形、文字和货位点击事件 -->
+<script>
+  const { Leafer: SlotMap, Rect, Text, PointerEvent: MapPointer } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new SlotMap({ view: $('stage') })
+  const categories = {
+    low: { color: '#d8ebf2', label: '低', range: '< 1' },
+    medium: { color: '#ffdb91', label: '中', range: '1–< 3' },
+    high: { color: '#f4ac91', label: '高', range: '≥ 3' },
+    unknown: { color: '#e3e7e5', label: '未知', range: '' }
+  }
+
+  const slots = [
+    ['A-01', 22, 18], ['A-02', 224, 18], ['A-03', 426, 18],
+    ['B-01', 22, 181], ['B-02', 224, 181], ['B-03', 426, 181]
+  ]
+  // 每个货位对应该周单品出库件数和按日汇总的平均库存件数。
+  const stats = {
+    recent: {
+      'A-01': [240, 60], 'A-02': [180, 120], 'A-03': [0, 40],
+      'B-01': [70, 100], 'B-02': [36, 12], 'B-03': [8, 0]
+    },
+    prior: {
+      'A-01': [80, 80], 'A-02': [90, 60], 'A-03': [30, 45],
+      'B-01': [110, 100], 'B-02': [30, 15]
+    }
+  }
+  const views = new Map()
+
+  board.add(new Text({
+    text: '拣货通道', x: 0, y: 135, width: 620, textAlign: 'center', fill: '#48685d'
+  }))
+  for (const [id, x, y] of slots) {
+    $('slot').add(new Option(id, id))
+    const block = new Rect({
+      x, y, width: 172, height: 100, cornerRadius: 8, cursor: 'pointer'
+    })
+    const code = new Text({ x: x + 14, y: y + 14, text: id, fontSize: 18, hittable: false })
+    const badge = new Text({ x: x + 14, y: y + 51, fontSize: 14, hittable: false })
+    board.add([block, code, badge])
+    views.set(id, { block, badge })
+    block.on(MapPointer.TAP, () => {
+      $('slot').value = id
+      render()
+    })
+  }
+
+  for (const band of Object.values(categories)) {
+    const tag = document.createElement('span')
+    tag.style.background = band.color
+    tag.textContent = `${band.label} ${band.range}`.trim()
+    $('legend').append(tag)
+  }
+
+  function turnover(row) {
+    if (!row) return { band: 'unknown', detail: '该周没有统计记录。' }
+    const [outbound, average] = row
+    if (average <= 0) {
+      return { band: 'unknown', detail: `出库 ${outbound} 件，平均库存为 0，无法计算。` }
+    }
+    const value = outbound / average
+    return {
+      // 用原始比值分档，两位小数只用于展示。
+      band: value >= 3 ? 'high' : value >= 1 ? 'medium' : 'low',
+      value: value.toFixed(2),
+      detail: `出库 ${outbound} 件 ÷ 平均库存 ${average} 件 = ${value.toFixed(2)} 次／7 天`
+    }
+  }
+
+  function render() {
+    const snapshot = stats[$('period').value]
+    const selected = $('slot').value
+    for (const [id, { block, badge }] of views) {
+      const result = turnover(snapshot[id])
+      const category = categories[result.band]
+      block.set({
+        fill: category.color,
+        stroke: id === selected ? '#17382e' : undefined,
+        strokeWidth: 3,
+        strokeAlign: 'inside'
+      })
+      badge.text = result.value === undefined
+        ? category.label
+        : `${category.label} · ${result.value} 次／7 天`
+      if (id === selected) $('detail').textContent = `${id} · ${category.label} · ${result.detail}`
+    }
+  }
+
+  $('period').onchange = render
+  $('slot').onchange = render
+  render()
+</script>
+</html>

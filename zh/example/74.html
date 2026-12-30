@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>二维运镜怎么用 LeaferJS 让远近景视差跟随时间轴？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- @leafer-in/animate 计算关键帧之间的样式 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const A = "#ffb754"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const control=document.createElement('label')
+  control.textContent='运镜进度 '
+  const slider=document.createElement('input')
+  Object.assign(slider,{type:'range',min:0,max:4,step:0.1,value:0})
+  control.append(slider)
+  document.querySelector('main').prepend(control)
+  rect(0,0,660,365,'#dbeff7')
+  const distant=add(new U.Group({x:0}))
+  for(let i=0;i<7;i++)rect(15+i*126,126-i%3*21,97,147,'#83a9bc',{},distant)
+  const street=add(new U.Group({x:0}))
+  rect(0,255,890,110,R,{},street)
+  for(let i=0;i<10;i++)rect(12+i*90,301,45,4,P,{},street)
+  const front=add(new U.Group({x:0}))
+  rect(415,208,13,157,'#784f3f',{},front)
+  rect(367,188,110,50,A,{cornerRadius:7},front)
+  label('车站',382,197,{},front)
+  const tracks=[distant,street,front].map((layer,i)=>
+    new LeaferIN.animate.Animate(layer,{x:[-42,-105,-235][i]},
+      {duration:4,easing:'linear',autoplay:false}))
+  slider.oninput=()=>{
+    // 所有轨道从同一个绝对时间采样。
+    const time=Number(slider.value)
+    tracks.forEach(track=>track.seek(time))
+    say(time.toFixed(1)+' s')
+  }
+  slider.oninput()
+</script>
+</html>

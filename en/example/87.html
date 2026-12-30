@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generate month grids for a personalized calendar</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">February 2025</button>
+<button type="button" id="b1">February 2024</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and graphics editor -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new U.App({ view: $("stage"), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const grid=add(new U.Group({x:93,y:105}))
+  label('My calendar',90,27,{editable:'single',hittable:true,fontSize:27,
+    editConfig:{resizeable:false,rotateable:false}})
+  const heading=label('',438,32)
+  const days='Mon Tue Wed Thu Fri Sat Sun'.split(' ')
+  function show(year,month){
+    grid.removeAll()
+    heading.text=year+' / '+month
+    days.forEach((name,col)=>label(name,col*67+11,-28,{},grid))
+    const first=(new Date(Date.UTC(year,month-1,1)).getUTCDay()+6)%7
+    const length=new Date(Date.UTC(year,month,0)).getUTCDate()
+    for(let i=0;i<42;i++){
+      const col=i%7,y=Math.floor(i/7)*36,x=col*67
+      rect(x,y,64,33,col>=5?'#fcf0da':P,{cornerRadius:4},grid)
+      // Leave unused cells blank to preserve weekday alignment.
+      const day=i-first+1
+      if(day>0&&day<=length)label(String(day),x+10,y+3,{},grid)
+    }
+    say('Days this month: '+length)
+  }
+  $('b0').onclick=()=>show(2025,2)
+  $('b1').onclick=()=>show(2024,2)
+  show(2024,2)
+</script>
+</html>

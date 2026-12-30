@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>展会展位规划图怎么连续铺放标准展位？用 LeaferJS 按米换算网格</title>
+<style>
+  body { margin: 5vh auto; width: 680px; background: #edf2f6; color: #18334a; font: 16px system-ui }
+  button, input { padding: 9px 14px; margin: 0 6px 12px 0; border: 0; border-radius: 8px; font: inherit }
+  button { background: #125665; color: white; cursor: pointer }
+  #stage { background: white; border-radius: 16px; overflow: hidden; height: 380px }
+  output { display: block; margin: 16px 0; font-variant-numeric: tabular-nums }
+</style>
+<button id="lay">连续铺放</button><button id="pick">选择展位</button>
+<button id="remove">移除所选</button>
+<div id="stage"></div>
+<output id="info"></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 含图形编辑器 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const { App, Rect, Text, Box, Line } = LeaferUI
+  const app = new App({ view: $('stage'), tree: {}, sky: {}, editor: { moveable: false, resizeable: false, rotateable: false } })
+  const board = app.tree
+  function label(text, x, y, fontSize = 18, fill = '#18334a') {
+    const node = new Text({ text, x, y, fontSize, fill, hittable: false })
+    board.add(node)
+    return node
+  }
+
+  const size = 3 * 24, occupied = new Map()
+  const surface = new Rect({ x: 32, y: 54, width: 576, height: 216, fill: '#e5eff4' })
+  board.add(surface)
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 8; c++) {
+    board.add(new Rect({ x: 32+c*size, y: 54+r*size, width: size, height: size,
+      stroke: 'white', hittable: false }))
+  }
+  label('通道 · 每格 3 m × 3 m', 32, 310)
+  const col = x => Math.max(0, Math.min(7, Math.floor((x-32)/size)))
+  const report = () => say('展位数 ' + occupied.size)
+  let row, first
+  surface.on('drag.start', e => {
+    first = col(e.x)
+    row = Math.max(0, Math.min(2, Math.floor((e.y-54)/size)))
+  })
+  surface.on('drag.end', e => {
+    // 只延伸起点所在的行。
+    const last = col(e.x)
+    for (let c = Math.min(first,last); c <= Math.max(first,last); c++) {
+      const id = row + '-' + c
+      if (occupied.has(id)) continue
+      const booth = new Rect({ id, x: 32+c*size, y: 54+row*size,
+        width: size, height: size, fill: '#11857e', stroke: 'white',
+        editable: true, hittable: false })
+      board.add(booth)
+      occupied.set(id, booth)
+    }
+    report()
+  })
+  function selectMode(on) {
+    app.editor.cancel()
+    surface.hittable = !on
+    occupied.forEach(node => node.hittable = on)
+    say(on ? $('pick').textContent : $('lay').textContent)
+  }
+  $('lay').onclick = () => selectMode(false)
+  $('pick').onclick = () => selectMode(true)
+  $('remove').onclick = () => {
+    const node = app.editor.element
+    if (!node || !occupied.has(node.id)) return
+    app.editor.cancel()
+    occupied.delete(node.id)
+    node.remove()
+    report()
+  }
+  selectMode(false)
+</script>
+</html>

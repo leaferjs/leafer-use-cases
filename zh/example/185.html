@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>商品环形展示轨道</title>
+<style>
+  body { margin: 24px; background: #e9eff1; color: #233959; font: 16px/1.5 system-ui,sans-serif }
+  main { max-width: 650px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 }
+  select,button { font: inherit; padding: 4px 8px }
+  .preview { overflow: auto; background: #e4edf4; border-radius: 8px }
+  #stage { width: 650px; height: 304px }
+  output { display: block; margin: 9px 0 }
+</style>
+<main>
+  <div class="controls">
+    <button id="play" type="button">播放</button>
+    <label for="period">每圈时间</label>
+    <select id="period"><option value="8">8 s</option><option value="4">4 s</option></select>
+    <label for="seek">轨道进度</label><input id="seek" type="range" min="0" max="1000" value="0">
+  </div>
+  <div class="preview"><div id="stage" aria-label="商品环形展示轨道"></div></div>
+  <output id="status"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui 绘制轨道与商品图形 -->
+<script src="https://unpkg.com/@leafer-in/motion-path@2.3.6/dist/motion-path.min.js"></script>
+<!-- @leafer-in/motion-path 提供闭合曲线长度与位置采样 -->
+<script>
+  const { Leafer: AdView, Group, Path, Rect, Ellipse, Text } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new AdView({ view:$('stage') })
+  const rail = new Path({
+    path:'M 325 64 C 442 64 537 105 537 155 C 537 205 442 246 325 246 C 208 246 113 205 113 155 C 113 105 208 64 325 64 Z',
+    stroke:'#54728f',strokeWidth:2,dashPattern:[6,5],motionPath:true,motionPrecision:.5
+  })
+  const product = new Group()
+  // 图形以商品自身锚点为原点，保持正立。
+  product.add([
+    new Ellipse({ x:-26,y:29,width:52,height:10,fill:'#49608355' }),
+    new Rect({ x:-18,y:-19,width:36,height:52,cornerRadius:9,fill:'#225b70' }),
+    new Rect({ x:-13,y:-31,width:26,height:15,cornerRadius:4,fill:'#224363' }),
+    new Rect({ x:-13,y:0,width:26,height:15,fill:'#f3ddae',cornerRadius:3 })
+  ])
+  board.add([rail,new Text({
+    y:132,width:650,text:'轻装补水',textAlign:'center',fontSize:27,fill:'#273d59'
+  }),product])
+
+  const length = rail.getMotionTotal()
+  let phase = 0
+  let previous = null
+  let frame = null
+
+  function show() {
+    const { x,y } = rail.getMotionPoint(phase*length)
+    product.set({ x,y })
+    $('seek').value = Math.round(phase*1000)
+    $('status').textContent = `轨道进度 ${(phase*100).toFixed(1)}%`
+  }
+  function pause() {
+    if (frame !== null) cancelAnimationFrame(frame)
+    frame = null
+    previous = null
+    $('play').textContent = '播放'
+  }
+  function animate(now) {
+    if (previous !== null) {
+      // 按经过时间推进归一化进度，越过接缝时保留余量。
+      phase = (phase + (now-previous)/1000/Number($('period').value)) % 1
+      show()
+    }
+    previous = now
+    frame = requestAnimationFrame(animate)
+  }
+  $('play').onclick = () => {
+    if (frame !== null) pause()
+    else {
+      $('play').textContent = '暂停'
+      frame = requestAnimationFrame(animate)
+    }
+  }
+  $('seek').oninput = () => { pause(); phase = Number($('seek').value)/1000; show() }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
+  show()
+</script>
+</html>

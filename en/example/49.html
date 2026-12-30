@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lay out variable-height AI infographic sections with LeaferJS Flow</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">Toggle details</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui canvas and shapes -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script> <!-- @leafer-in/flow -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script> <!-- @leafer-in/resize -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const board = new U.Leafer({ view: $('stage') })
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  $('stage').style.height = '1100px'
+  board.height = 1100
+  const guide = [
+    ['Start at the canal bridge at dawn.', '#639ac2'],
+    ['Follow the old warehouses to the market.', mint],
+    ['Return to the west pier before sunset.', '#ac6172']
+  ]
+  const flow = new LeaferIN.flow.Flow({ x: 70, y: 28, flow: 'y', gap: 28 })
+  board.add(flow)
+  const paragraphs = guide.map(([text, color], i) => {
+    const card = new U.Group()
+    flow.add(card)
+    rect(0, 0, 520, 96, color, {}, card)
+    card.add(new U.Ellipse({ x: 380, y: 9 + i * 16, width: 48, height: 48, fill: gold }))
+    rect(0, 70, 520, 26, ink, {}, card)
+    label('0' + (i + 1), 18, 20, card, 'white')
+    // Keep height automatic so later sections follow wrapping.
+    const copy = new U.Text({ y: 112, width: 520, text, fontSize: 20, fill: ink })
+    card.add(copy)
+    return copy
+  })
+  const extra = ' Look for the blue plaque. Walk through the alley by the stone steps and turn left under the red awnings. On weekends families can take the north entrance to avoid the queue.'
+  let open = false
+  $('b0').onclick = () => {
+    open = !open
+    paragraphs[1].text = guide[1][0] + (open ? extra : '')
+  }
+</script>
+</html>

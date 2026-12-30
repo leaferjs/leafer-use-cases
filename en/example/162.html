@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canvas assistant grid preview</title>
+<style>
+  body { margin: 24px; background: #edf0f9; color: #202d48; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 680px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 }
+  input, button { font: inherit; color: inherit; padding: 6px 10px;
+    background: white; border: 1px solid #717f9c; border-radius: 5px }
+  input { width: min(100%, 360px); box-sizing: border-box }
+  button:disabled { opacity: .45 }
+  .preview { overflow: auto }
+  #stage { width: 680px; height: 420px; background: #f8f9fd }
+  output { display: block; margin: 8px 0 }
+</style>
+<main>
+  <label for="command">Enter a command for two or three columns</label>
+  <div class="controls">
+    <input id="command" value="Arrange cards in 3 columns">
+    <button id="preview" type="button">Preview grid</button>
+    <button id="apply" type="button" disabled>Apply layout</button>
+  </div>
+  <div class="controls">
+    <button id="add" type="button">Add card</button>
+    <button id="undo" type="button" disabled>Undo layout</button>
+  </div>
+  <div class="preview"><div id="stage" aria-label="Canvas assistant grid preview"></div></div>
+  <output id="status" aria-live="polite">The canvas has 5 cards.</output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor bundles the LeaferJS core and the graphics editor used to drag cards -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script>
+<!-- @leafer-in/resize provides the sizing capabilities required by flow -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script>
+<!-- @leafer-in/flow provides the wrapping container used in the preview -->
+<script>
+  const { App, Box, Rect, Text } = LeaferUI
+  const { Flow } = LeaferIN.flow
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'), editor: { resizeable: false, rotateable: false, skewable: false }
+  })
+  const cardWidth = 88
+  const cardHeight = 66
+  const gap = 12
+  const origin = { x: 22, y: 65 }
+  const palette = ['#e0eaff', '#d8efe7', '#ffedcf', '#e9e1f9']
+  const titles = ['Interview', 'Sketch', 'Photo', 'Notes', 'Quote', 'Reference', 'To do']
+  const scattered = [[20, 88], [119, 58], [215, 133], [41, 216], [190, 257], [31, 326], [210, 338]]
+  const cards = new Map()
+  let plan = null
+  let lastMove = null
+
+  for (const [x, text] of [[22, 'Current canvas'], [367, 'Grid preview']]) {
+    app.tree.add(new Rect({
+      x: x - 10, y: 10, width: 312, height: 397,
+      fill: '#ffffff', stroke: '#d8deec', cornerRadius: 10, hittable: false
+    }))
+    app.tree.add(new Text({ x, y: 26, text, fontSize: 16, fill: '#202d48', hittable: false }))
+  }
+
+  function makeCard(index, x, y, editable) {
+    return new Box({
+      x, y, width: cardWidth, height: cardHeight, editable, hitChildren: false,
+      fill: palette[index % palette.length], cornerRadius: 8,
+      children: [
+        new Text({ x: 9, y: 8, text: '0' + (index + 1), fontSize: 12, fill: '#536383' }),
+        new Text({ x: 9, y: 29, text: titles[index], fontSize: 14, fill: '#202d48' })
+      ]
+    })
+  }
+
+  function addCard() {
+    const index = cards.size
+    const card = makeCard(index, ...scattered[index], true)
+    app.tree.add(card)
+    cards.set('card-' + (index + 1), card)
+    $('add').disabled = cards.size === titles.length
+  }
+
+  // Use a limited grammar to simulate turning a prompt into structured parameters.
+  function readColumns(input) {
+    const match = input.trim().match(/^(?:please )?arrange cards in (2|3|two|three) columns[.!]?$/i)
+    return match ? (/^(3|three)$/i.test(match[1]) ? 3 : 2) : null
+  }
+
+  const say = text => { $('status').textContent = text }
+  function clearPlan() {
+    if (plan) plan.flow.remove()
+    plan = null
+    $('apply').disabled = true
+  }
+
+  function previewGrid() {
+    clearPlan()
+    const columns = readColumns($('command').value)
+    if (!columns) {
+      say('Try “Arrange cards in 2 columns” or “Arrange cards in 3 columns”.')
+      return
+    }
+    const ids = [...cards.keys()]
+    const flow = new Flow({
+      x: 367, y: origin.y, width: columns * cardWidth + (columns - 1) * gap,
+      flow: 'x', flowWrap: true, flowAlign: 'top-left', gap, hittable: false
+    })
+    ids.forEach((id, index) => flow.add(makeCard(index, 0, 0, false)))
+    app.tree.add(flow)
+    plan = { ids, flow }
+    $('apply').disabled = false
+    say(`Previewing ${ids.length} cards in ${columns} columns.`)
+  }
+
+  function applyGrid() {
+    if (!plan) return
+    // Read the preview slots in local coordinates and offset them to the current canvas origin.
+    plan.flow.updateLayout()
+    lastMove = plan.ids.map((id, index) => {
+      const card = cards.get(id)
+      const slot = plan.flow.children[index]
+      const before = { x: card.x, y: card.y }
+      const after = { x: origin.x + slot.x, y: origin.y + slot.y }
+      card.set(after)
+      return { id, before, after }
+    })
+    clearPlan()
+    $('undo').disabled = false
+    say(`Moved ${lastMove.length} cards.`)
+  }
+
+  $('command').oninput = () => { clearPlan(); say('The command changed. Preview it again.') }
+  $('preview').onclick = previewGrid
+  $('apply').onclick = applyGrid
+  $('add').onclick = () => { addCard(); clearPlan(); say('A card was added. Preview the layout again.') }
+  $('undo').onclick = () => {
+    const unchanged = lastMove.every(({ id, after }) => {
+      const card = cards.get(id)
+      return card.x === after.x && card.y === after.y
+    })
+    if (!unchanged) {
+      say('A card moved after the layout was applied. The current positions have been kept.')
+    } else {
+      lastMove.forEach(({ id, before }) => cards.get(id).set(before))
+      say('Restored the positions from before the last layout.')
+    }
+    lastMove = null
+    $('undo').disabled = true
+  }
+  for (let count = 0; count < 5; count++) addCard()
+</script>
+</html>

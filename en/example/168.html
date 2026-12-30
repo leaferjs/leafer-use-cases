@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Room temperature floor plan</title>
+<style>
+  body { margin: 24px; background: #edf2f5; color: #19364a; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 620px; margin: auto }
+  .controls, #legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 10px 0 }
+  select { font: inherit; padding: 4px 8px; color: inherit; background: white; border: 1px solid #738795 }
+  #legend span { padding: 3px 8px; border-radius: 4px }
+  .map { overflow: auto; border-radius: 8px }
+  #stage { width: 620px; height: 300px }
+  output { display: block; margin-top: 10px }
+</style>
+<main>
+  <div class="controls">
+    <label for="period">Snapshot</label>
+    <select id="period">
+      <option value="morning">09:00</option>
+      <option value="afternoon">15:00</option>
+    </select>
+    <label><input type="checkbox" id="thermal" checked> Show temperature fills</label>
+  </div>
+  <div id="legend" aria-label="Temperature legend"></div>
+  <div class="map"><div id="stage" aria-label="Room temperature floor plan"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui core supplies paths, rectangles, and path masks -->
+<script>
+  const { Leafer: FloorView, Group, Path, Rect, Text } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new FloorView({ view: $('stage'), fill: '#f7fafc' })
+  const plan = new Group({ x: 28, y: 30 })
+  board.add(plan)
+  const bands = {
+    cool: { fill: '#bfdbf5', label: '< 22 °C' },
+    moderate: { fill: '#d3ebe1', label: '22–< 26 °C' },
+    warm: { fill: '#f6c6a0', label: '≥ 26 °C' },
+    unknown: { fill: '#d9dee1', label: 'No reading' }
+  }
+  const rooms = [
+    {
+      id: 'M-01', name: 'M-01 Meeting room', label: [18, 50],
+      outline: 'M 0 0 H 251 V 85 H 147 V 162 H 0 Z',
+      extent: { x: -12, y: -14, width: 275, height: 188 }
+    },
+    {
+      id: 'O-02', name: 'O-02 Office', label: [343, 50],
+      outline: 'M 326 0 H 556 V 162 H 326 Z',
+      extent: { x: 316, y: -14, width: 250, height: 188 }
+    }
+  ]
+  const readings = {
+    morning: { 'M-01': 21.4, 'O-02': 24.1 },
+    afternoon: { 'M-01': 27.2, 'O-02': null }
+  }
+  const roomViews = new Map()
+
+  for (const room of rooms) {
+    const layer = new Group({ hittable: false })
+    // Add the mask before the fill. The mask and wall use the same floor-plan coordinates.
+    const clip = new Path({ path: room.outline, fill: '#000', mask: 'path' })
+    const color = new Rect(room.extent)
+    layer.add([clip, color])
+    const outline = new Path({
+      path: room.outline, stroke: '#3c5b70', strokeWidth: 2, hittable: false
+    })
+    const [x, y] = room.label
+    const title = new Text({ x, y, text: room.name, fontSize: 17, fill: '#19364a' })
+    const label = new Text({ x, y: y + 24, fontSize: 15, fill: '#19364a' })
+    plan.add([layer, outline, title, label])
+    roomViews.set(room.id, { layer, color, label })
+  }
+  plan.add(new Text({ x: 8, y: 211, text: 'Shared corridor', fontSize: 16, fill: '#486677' }))
+
+  for (const { fill, label } of Object.values(bands)) {
+    const tag = document.createElement('span')
+    tag.style.background = fill
+    tag.textContent = label
+    $('legend').append(tag)
+  }
+  function bandFor(temperature) {
+    if (!Number.isFinite(temperature)) return bands.unknown
+    if (temperature < 22) return bands.cool
+    return temperature < 26 ? bands.moderate : bands.warm
+  }
+  function render() {
+    const data = readings[$('period').value]
+    const descriptions = rooms.map(room => {
+      const { layer, color, label } = roomViews.get(room.id)
+      const temperature = data[room.id]
+      // Update the temperature layer and readout while keeping the room geometry.
+      color.fill = bandFor(temperature).fill
+      layer.visible = $('thermal').checked
+      label.text = Number.isFinite(temperature) ? `${temperature.toFixed(1)} °C` : 'No reading'
+      return `${room.name} ${label.text}`
+    })
+    $('status').textContent = descriptions.join(' · ')
+  }
+  $('period').onchange = render
+  $('thermal').onchange = render
+  render()
+</script>
+</html>

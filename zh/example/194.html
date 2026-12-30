@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>两个拼块的共享拼缝</title>
+<style>
+  body{margin:24px;background:#ebf0f4;color:#203b51;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:622px;margin:auto}
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0}
+  button{font:inherit;padding:4px 8px}
+  .preview{overflow:auto;background:#fff;border-radius:8px}
+  #stage{width:622px;height:354px;touch-action:none}
+  output{display:block;margin-top:8px}
+</style>
+<main>
+  <p>拖动右侧拼块观察凹口，点对齐检查核对咬合。</p>
+  <div class="controls">
+    <button id="align" type="button">对齐检查</button><button id="scatter" type="button">分开拼块</button>
+    <label><input id="edges" type="checkbox" checked> 显示轮廓</label>
+  </div>
+  <div class="preview"><div id="stage" aria-label="两个拼块的共享拼缝"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 提供路径遮罩和拼块移动 -->
+<script>
+  const {App,Group,Path,Rect,Ellipse}=LeaferUI
+  const $=id=>document.getElementById(id)
+  const app=new App({view:$('stage'),editor:{multipleSelect:false,boxSelect:false,
+    resizeable:false,rotateable:false,skewable:false}})
+  const origin={x:34,y:43}
+  // 这条公共边只定义一次，左右拼块按相反方向使用它。
+  const seam=[
+    {from:[180,0],to:[180,60]},
+    {from:[180,60],to:[219,90],c1:[180,78],c2:[219,63]},
+    {from:[219,90],to:[180,120],c1:[219,117],c2:[180,102]},
+    {from:[180,120],to:[180,180]}
+  ]
+  function commands(segments){
+    return segments.map(s=>s.c1
+      ? 'C '+[...s.c1,...s.c2,...s.to].join(' ')
+      : 'L '+s.to.join(' ')).join(' ')
+  }
+  const reversed=[...seam].reverse().map(s=>({from:s.to,to:s.from,c1:s.c2,c2:s.c1}))
+  const leftOutline='M 0 0 L 180 0 '+commands(seam)+' L 0 180 Z'
+  const rightOutline='M 180 180 '+commands(reversed)+' L 360 0 L 360 180 Z'
+
+  app.tree.add(new Rect({...origin,width:360,height:180,fill:'#edf4f8',stroke:'#8ba6b9'}))
+  const outlines=[]
+  function piece(path,editable){
+    const node=new Group({...origin,editable,hitChildren:false})
+    const mask=new Path({path,fill:'#000',mask:'path'})
+    node.add([
+      mask,new Rect({width:360,height:180,fill:'#95c9d3'}),
+      new Ellipse({x:231,y:22,width:48,height:48,fill:'#ffe4a6'}),
+      new Path({path:'M 0 145 L 74 77 L 144 136 L 214 86 L 360 141 V 180 H 0 Z',fill:'#558478'}),
+      new Path({path:'M 0 157 Q 160 118 360 156 V 180 H 0 Z',fill:'#284f66'})
+    ])
+    const outline=new Path({path,stroke:'#173a57',strokeWidth:1.4,hittable:false})
+    node.add(outline)
+    outlines.push(outline)
+    app.tree.add(node)
+    return node
+  }
+  piece(leftOutline,false)
+  const pieceB=piece(rightOutline,'single')
+  function setPosition(x,y,message){
+    app.editor.cancel()
+    pieceB.set({x,y})
+    $('status').textContent=message
+  }
+  $('align').onclick=()=>setPosition(origin.x,origin.y,'两块共用原图坐标，凸榫与凹口对齐。')
+  $('scatter').onclick=()=>setPosition(origin.x+132,origin.y+91,'两个拼块已分开，可拖动右块。')
+  $('edges').onchange=()=>outlines.forEach(node=>node.visible=$('edges').checked)
+  app.editor.on('editor.move',()=>{
+    $('status').textContent=`右块相对原图偏移 (${(pieceB.x-origin.x).toFixed(0)}, ${(pieceB.y-origin.y).toFixed(0)})`
+  })
+  $('scatter').click()
+</script>
+</html>

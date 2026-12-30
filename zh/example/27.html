@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 素材白板</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eef2f6; color: #172b3d; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 690px; margin: auto }
+  h1 { font-size: 24px; margin: 0 0 10px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px }
+  button, input, textarea, select { font: inherit }
+  button { color: inherit; background: #fff; border: 1px solid #8298a7; border-radius: 6px; padding: 5px 10px; cursor: pointer }
+  .preview { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 690px; height: 350px }
+
+</style>
+<main>
+  <h1>AI 素材白板</h1>
+  <div class="controls">
+    <label for="width">素材区宽度</label>
+    <select id="width"><option value="646">646 px</option><option value="438">438 px</option></select>
+    <button id="add">加入方形素材</button>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布与场景元素 -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script> <!-- @leafer-in/flow 让图片卡片按容器宽度换行 -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script> <!-- @leafer-in/resize 提供插件使用的尺寸调整能力 -->
+<script>
+  const { Leafer: LeaferCanvas, Box, Text, Image: LeaferImage } = LeaferUI
+  const { Flow } = LeaferIN.flow
+  const board = new LeaferCanvas({ view: document.querySelector('#stage') })
+  const status = document.querySelector('#status')
+  const flow = new Flow({ x: 20, y: 18, width: 646, padding: 12, gap: 12,
+    flowWrap: true, fill: '#e5edf1', cornerRadius: 8 })
+  board.add(flow)
+
+  // 生成内嵌 SVG 缩略图，用于模拟素材服务的响应。
+  function thumbnail(width, color, accent) {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' 82">' +
+      '<rect width="100%" height="100%" fill="' + color + '"/>' +
+      '<path d="M 0 82 L ' + width * .66 + ' 10 L ' + width + ' 54 V 82 Z" fill="' + accent + '"/></svg>'
+    return 'data:image/svg+xml,' + encodeURIComponent(svg)
+  }
+
+  function add(label, ratio, color, accent) {
+    // 用固定高度和已知宽高比先为缩略图留位置。
+    const width = Math.round(82 * ratio)
+    const tile = new Box({ width, height: 109, fill: '#fff', cornerRadius: 5, overflow: 'hide' })
+    tile.add(new LeaferImage({ url: thumbnail(width, color, accent), width, height: 82 }))
+    tile.add(new Text({ x: 5, y: 87, width: width - 10, height: 17, text: label,
+      textOverflow: 'ellipsis', fill: '#244353', fontSize: 11 }))
+    flow.add(tile)
+    status.textContent = '素材数 ' + flow.children.length
+  }
+
+  add('沙色建筑', 2.4, '#f4d7a9', '#bd8064')
+  add('植物剪影', 0.85, '#c4dec5', '#537c62')
+  add('蓝色地平线', 2.05, '#a9d7e6', '#406a96')
+  add('暖色纸样', 1.55, '#f5d6ba', '#c36661')
+
+  document.querySelector('#width').onchange = event => {
+    flow.width = Number(event.target.value)
+  }
+  document.querySelector('#add').onclick = event => {
+    add('方形纹理', 1, '#ded8ef', '#7872a5')
+    event.currentTarget.disabled = true
+  }
+</script>
+</html>

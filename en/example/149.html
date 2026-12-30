@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Link direction monitor</title>
+<style>
+  body { margin:24px; font:16px sans-serif; color:#142940 }
+  #view { width:600px; height:300px; background:#122339 }
+  button { padding:8px 12px; margin:12px 4px 0 0 }
+</style>
+<div id="view"></div>
+<button id="forward">A to B</button><button id="back">B to A</button>
+<button id="zero">Zero traffic</button><button id="late">Late sample</button>
+<p><output></output></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui draws the route and endpoints -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- Animate keyframes and seeking -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 600, height: 300 })
+  const points = [[120, 60], [300, 60], [300, 240], [480, 240]]
+  board.add(new U.Line({ points: points.flat(), stroke: '#547591', strokeWidth: 6 }))
+  for (const [name, x, y] of [['A', 40, 30], ['B', 480, 210]]) {
+    board.add(new U.Rect({ x, y, width: 80, height: 60, cornerRadius: 12, fill: '#284769' }))
+    board.add(new U.Text({ x: x + 30, y: y + 14, text: name, fontSize: 24, fill: 'white' }))
+  }
+  const dot = new U.Ellipse({ x: 120, y: 60, around: 'center', width: 18, height: 18, fill: '#52ead2' })
+  board.add(dot)
+  const track = new LeaferIN.animate.Animate(dot,
+    points.map(([x, y]) => ({ style: { x, y } })),
+    { duration: 3, easing: 'linear', autoplay: false })
+  let seq = 0, rate = 0, phase = 0, since = performance.now()
+  // Advance in the old direction before reversing at the current position.
+  function position(now) {
+    const t = phase + Math.sign(rate) * (now - since) / 1000
+    return ((t % 3) + 3) % 3
+  }
+  function receive(id, value) {
+    if (id <= seq) return
+    const now = performance.now()
+    phase = position(now)
+    since = now
+    seq = id
+    rate = value
+    dot.visible = rate !== 0
+    dot.fill = rate > 0 ? '#52ead2' : '#ffc263'
+    const direction = rate > 0 ? 'A → B' : rate < 0 ? 'B → A' : 'Idle'
+    document.querySelector('output').textContent = '#' + seq + ' · ' + direction +
+      ' · ' + Math.abs(rate) + ' Mbps'
+  }
+  function tick() {
+    if (rate) track.seek(position(performance.now()))
+    requestAnimationFrame(tick)
+  }
+  // Simulate ordered updates and an out-of-order retry for one link.
+  document.querySelector('#forward').onclick = () => receive(seq + 1, 80)
+  document.querySelector('#back').onclick = () => receive(seq + 1, -30)
+  document.querySelector('#zero').onclick = () => receive(seq + 1, 0)
+  document.querySelector('#late').onclick = () => receive(seq - 1, 99)
+  receive(1, 80)
+  tick()
+</script>
+</html>

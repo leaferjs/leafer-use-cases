@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Poster headline fit</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; color: #163838; background: #eff2ed }
+  textarea { display: block; width: 440px; max-width: 95%; font: inherit }
+  button { padding: 8px 12px; margin: 10px 4px 0 0; cursor: pointer }
+  main { overflow: auto }
+</style>
+<textarea rows="3" aria-label="Headline"></textarea>
+<button id="long">Long headline</button>
+<button id="short">Short headline</button>
+<button id="apply">Fit text</button>
+<p id="status" aria-live="polite"></p>
+<main><div id="view"></div></main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core for wrapping, measuring and drawing text -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 480, height: 350, fill: '#123e40' })
+  const style = { width: 416, fontFamily: 'Arial', fontWeight: 'bold', textWrap: 'break' }
+  const title = new U.Text({ ...style, x: 32, y: 24, fill: '#fff5d8' })
+  board.add(title)
+  board.add(new U.Rect({ x: 32, y: 170, width: 416, height: 2, fill: '#bbdbb4' }))
+  board.add(new U.Text({ x: 32, y: 196, text: 'Sat  08:30', fontSize: 24, fill: '#bbdbb4' }))
+  for (const x of [260, 325, 390]) {
+    board.add(new U.Ellipse({ x, y: 210, width: 120, height: 180, fill: '#dadd71', stroke: '#123e40', strokeWidth: 3 }))
+  }
+
+  const input = document.querySelector('textarea')
+  const statusLine = document.querySelector('#status')
+  // Measure offstage so a failed fit leaves the last design intact.
+  const probe = new U.Text(style)
+  function fit() {
+    const text = input.value.trim()
+    if (!text) {
+      statusLine.textContent = 'Enter a headline'
+      return
+    }
+    for (let fontSize = 52; fontSize >= 24; fontSize--) {
+      const lineHeight = Math.ceil(fontSize * 1.2)
+      const candidate = { text, fontSize, lineHeight }
+      probe.set(candidate)
+      const height = probe.getBounds('box', 'local').height
+      // Recalculate the two-line limit at each size.
+      if (height <= 2 * lineHeight) {
+        title.set(candidate)
+        statusLine.textContent = fontSize + ' px · ' + Math.round(height / lineHeight) + (height === lineHeight ? ' line' : ' lines')
+        return
+      }
+    }
+    statusLine.textContent = 'More than two lines. Shorten the headline. Previous version kept.'
+  }
+
+  function preview(text) {
+    input.value = text
+    fit()
+  }
+  document.querySelector('#apply').onclick = fit
+  document.querySelector('#long').onclick = () => preview('Meet the first birds to wake along the river')
+  document.querySelector('#short').onclick = () => preview('Bird Walk')
+  preview('Bird Walk')
+</script>
+</html>

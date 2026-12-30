@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Pipe pressure colors</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; background: #f3f5f8; color: #24344d }
+  main { overflow: auto }
+  button { padding: 8px 10px; margin: 8px 4px 0 0; cursor: pointer }
+  #legend { width: 320px; text-align: center; border-top: 12px solid transparent;
+    border-image: linear-gradient(90deg, rgb(40,110,210), rgb(230,90,40)) 1 }
+</style>
+<h2>Zone pressure · Simulated readings</h2>
+<div id="legend">100 — 300 — 500 kPa</div>
+<main><div id="view"></div></main>
+<button id="mid">S2 reports 0.3 MPa</button>
+<button id="high">S2 reports 620 kPa</button>
+<button id="lost">Invalid S2 sample</button>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core for pipe strokes and pressure labels -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 660, height: 304 })
+  const bySensor = new Map()
+  function segment(id, sensor, points, x, y) {
+    const line = new U.Line({ points, strokeWidth: 12, strokeCap: 'round' })
+    const label = new U.Text({ x, y, fontSize: 17, fill: '#24344d' })
+    board.add(line)
+    board.add(label)
+    if (!bySensor.has(sensor)) bySensor.set(sensor, [])
+    bySensor.get(sensor).push({ id, line, label })
+  }
+  segment('P1', 'S1', [40, 152, 280, 152], 56, 104)
+  segment('P2', 'S2', [280, 152, 280, 60, 620, 60], 340, 14)
+  segment('P3', 'S2', [280, 152, 280, 244, 620, 244], 340, 256)
+
+  function color(kpa) {
+    // Clamp the color position and keep the original reading.
+    const t = Math.max(0, Math.min(1, (kpa - 100) / 400))
+    const rgb = [40 + 190 * t, 110 - 20 * t, 210 - 170 * t]
+    return 'rgb(' + rgb.map(Math.round).join(',') + ')'
+  }
+  function receive(sensor, value, unit) {
+    const factor = unit === 'MPa' ? 1000 : unit === 'kPa' ? 1 : null
+    const valid = factor !== null && Number.isFinite(value)
+    const kpa = valid ? value * factor : null
+    for (const { id, line, label } of bySensor.get(sensor) || []) {
+      line.stroke = valid ? color(kpa) : '#9ba8b5'
+      label.text = id + ' · ' + sensor + ' · ' + (valid ? kpa + ' kPa' : 'Missing')
+    }
+  }
+  receive('S1', 300, 'kPa')
+  receive('S2', 100, 'kPa')
+  document.querySelector('#mid').onclick = () => receive('S2', 0.3, 'MPa')
+  document.querySelector('#high').onclick = () => receive('S2', 620, 'kPa')
+  document.querySelector('#lost').onclick = () => receive('S2', null, 'kPa')
+</script>
+</html>

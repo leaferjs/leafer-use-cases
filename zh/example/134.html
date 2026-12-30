@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>贴纸拖动与页面滚动</title>
+<style>
+  body { margin: 16px; background: #edf2ed; font: 16px system-ui; color: #264754 }
+  #view { width: 320px; height: 400px }
+  footer { min-height: 110vh; padding-top: 24px }
+</style>
+<p>向上拖贴纸，再从海报空白处向上滑动。</p>
+<div id="view"></div>
+<p id="info"></p>
+<footer>海报说明 · 向下滑动返回编辑区</footer>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 网页主库，按触摸目标分配拖动行为 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 320, height: 400,
+    touch: { preventDefault: 'auto' } })
+  board.add(new U.Rect({ width: 320, height: 400, fill: '#144e53', cornerRadius: 12 }))
+  board.add(new U.Text({ x: 24, y: 32, text: '周末花市', fontSize: 32, fill: '#f5dfb6' }))
+  // 只让贴纸可拖动，普通背景留给页面滚动。
+  const sticker = new U.Box({ x: 90, y: 240, width: 140, height: 70, cornerRadius: 35,
+    fill: '#ffd777', draggable: true, hitChildren: false })
+  sticker.add(new U.Text({ x: 28, y: 20, text: '限时开放', fontSize: 20, fill: '#144e53' }))
+  board.add(sticker)
+  const info = document.querySelector('#info')
+  let last = { x: sticker.x, y: sticker.y }
+  function inside() {
+    return sticker.x >= 0 && sticker.x + sticker.width <= board.width &&
+      sticker.y >= 0 && sticker.y + sticker.height <= board.height
+  }
+  function report(note) {
+    info.textContent = note + ' · ' + Math.round(sticker.x) + ', ' + Math.round(sticker.y)
+  }
+  sticker.on('drag', () => {
+    sticker.fill = inside() ? '#ffd777' : '#ff9078'
+    report(inside() ? '拖动中' : '超出海报')
+  })
+  sticker.on('drag.end', () => {
+    const valid = inside()
+    if (valid) last = { x: sticker.x, y: sticker.y }
+    else sticker.set(last)
+    sticker.fill = '#ffd777'
+    report(valid ? '已放置' : '已退回')
+  })
+  report('准备就绪')
+</script>
+</html>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生产线二维孪生怎么让机器人动作和工位节拍同步？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">2 秒</button>
+<button type="button" id="b1">4 秒</button>
+<button type="button" id="b2">6 秒</button>
+<button type="button" id="b3">0 秒</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- @leafer-in/animate 计算关键帧之间的样式 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const A = "#ffb754"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  rect(108,68,445,232,P,{cornerRadius:14})
+  rect(161,238,335,36,'#829ca9',{cornerRadius:6})
+  rect(265,87,130,30,R,{cornerRadius:6})
+  const tool=add(new U.Group({x:330,y:111}))
+  rect(-10,0,20,65,R,{},tool)
+  rect(-41,57,82,13,'#686f79',{cornerRadius:4},tool)
+  const fixture=rect(291,220,78,16,A,{cornerRadius:4})
+  const animation=new LeaferIN.animate.Animate(tool,
+    [{style:{y:111}},{style:{y:151}},{style:{y:151}},{style:{y:111}}],
+    {duration:6,easing:'linear',autoplay:false})
+  function seek(time){
+    // 姿态和夹持显示使用同一工位时钟。
+    animation.seek(time)
+    const grip=time>=2&&time<=4
+    fixture.fill=grip?G:A
+    const phase=time===0?'等待':time===6?'抬升完成':'夹持'
+    say(time+' s · '+phase)
+  }
+  ;[2,4,6,0].forEach((time,i)=>$('b'+i).onclick=()=>seek(time))
+  seek(0)
+</script>
+</html>

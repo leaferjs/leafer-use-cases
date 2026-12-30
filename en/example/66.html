@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duplicate angled parking stalls along an aisle</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">Generate lower row</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and graphics editor -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new U.App({ view: $("stage"), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const A = "#ffb754"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const line = (points, stroke, extra = {}, parent = board) =>
+      add(new U.Line({ points, stroke, strokeWidth: 3, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  rect(42,133,576,77,P,{cornerRadius:6})
+  line([55,171,603,171],'#8b9ea8',{dashPattern:[12,8]})
+  label('Aisle',284,180)
+  function makeRow(y, angle, prefix) {
+    const group=add(new U.Group({x:102,y,editable:'single',hitChildren:false,
+      editConfig:{resizeable:false,rotateable:false}}))
+    for(let i=0;i<6;i++){
+      // Keep the label and outline on the same pivot.
+      const slot=add(new U.Group({x:i*82,rotation:angle}),group)
+      rect(0,0,43,82,'#d3ebe4',{stroke:G,strokeWidth:2},slot)
+      label(prefix+(i+1),8,28,{},slot)
+    }
+    return group
+  }
+  makeRow(46,-35,'A')
+  let lower
+  $('b0').onclick=()=>{
+    if(!lower) lower=makeRow(225,35,'B')
+    say('Lower row: 6 stalls')
+  }
+</script>
+</html>

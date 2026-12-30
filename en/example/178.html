@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parking space corner calibration</title>
+<style>
+  body { margin: 24px; background: #eef2f0; color: #263d36; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px }
+  button, select { font: inherit; color: inherit; padding: 5px 9px; background: white;
+    border: 1px solid #7b9288; border-radius: 5px }
+  .map { overflow: auto; border-radius: 8px; background: #fff }
+  #stage { width: 660px; height: 324px; touch-action: none }
+  output { display: block; margin-top: 8px }
+  pre { white-space: pre-wrap; padding: 8px; background: #fff }
+</style>
+<main>
+  <div class="controls">
+    <label for="zoom">Base map zoom</label>
+    <select id="zoom"><option value="1">100%</option><option value="1.4">140%</option></select>
+    <button id="reset" type="button">Reset corners</button>
+    <button id="save" type="button">Export coordinates</button>
+  </div>
+  <div class="map"><div id="stage" aria-label="Parking space corner calibration"></div></div>
+  <output id="status" aria-live="polite"></output>
+  <pre id="saved" aria-label="Last exported coordinates" hidden></pre>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor supplies corner editing, group transforms, and polygon drawing -->
+<script>
+  const { App, Group, Rect, Ellipse, Path, Polygon, Text } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'), editor: { multipleSelect: false, boxSelect: false,
+      resizeable: false, rotateable: false, skewable: false }
+  })
+  const image = { id: 'lot-demo-v1', width: 420, height: 205 }
+  const map = new Group({ x: 20, y: 23 })
+  app.tree.add(map)
+  // Draw a simplified overhead image. Local dimensions represent source pixels.
+  map.add(new Rect({ width: image.width, height: image.height, fill: '#475653', hittable: false }))
+  map.add(new Rect({ x: 0, y: 4, width: image.width, height: 27, fill: '#657864', hittable: false }))
+  map.add(new Path({
+    path: 'M 35 50 H 367 M 87 159 H 389 M 87 50 L 141 159 M 155 50 L 209 159 M 223 50 L 277 159 M 291 50 L 345 159',
+    stroke: '#ece8d4', strokeWidth: 2, hittable: false
+  }))
+  map.add(new Text({ x: 25, y: 175, text: 'Driving aisle', fontSize: 13, fill: '#e3e6dc', hittable: false }))
+  const outline = new Polygon({ strokeWidth: 2, hittable: false })
+  map.add(outline)
+
+  const initial = [[147, 42], [229, 46], [285, 165], [205, 165]]
+  const handles = initial.map(([x,y]) => {
+    const node = new Ellipse({
+      x, y, width: 16, height: 16, around: 'center', editable: 'single',
+      fill: '#ffcc65', stroke: '#263d36', strokeWidth: 2
+    })
+    map.add(node)
+    return node
+  })
+  const readPoints = () => handles.map(({ x, y }) => [x, y])
+
+  const roundPoints = points => points.map(point => point.map(value => Number(value.toFixed(2))))
+
+  function valid(points) {
+    return points.every(([x, y], i) => {
+      const [bx, by] = points[(i + 1) % 4]
+      const [cx, cy] = points[(i + 2) % 4]
+      const turn = (bx - x) * (cy - by) - (by - y) * (cx - bx)
+      return x >= 0 && y >= 0 && x <= image.width && y <= image.height && turn > 1
+    })
+  }
+  function render() {
+    const points = readPoints()
+    const ok = valid(points) && valid(roundPoints(points))
+    outline.set({ points: points.flat(), stroke: ok ? '#ffcc65' : '#fa8b90',
+      fill: ok ? '#ffcc6544' : '#fa8b9044' })
+    $('save').disabled = !ok
+    $('status').textContent = ok
+      ? points.map(([x,y], i) => `${i + 1} (${x.toFixed(1)}, ${y.toFixed(1)})`).join(' · ')
+      : 'A corner is outside the image or the quadrilateral is invalid. Restore clockwise corner order.'
+  }
+  app.editor.on('editor.move', render)
+  $('zoom').onchange = () => {
+    // Change only the group display transform. Corner coordinates remain local to the image.
+    const scale = Number($('zoom').value)
+    map.set({ scaleX: scale, scaleY: scale })
+    app.editor.update()
+  }
+  $('reset').onclick = () => {
+    handles.forEach((node, i) => node.set({ x: initial[i][0], y: initial[i][1] }))
+    render()
+  }
+  $('save').onclick = () => {
+    const corners = roundPoints(readPoints())
+    if (!valid(corners)) return
+    $('saved').textContent = JSON.stringify({ imageId: image.id, units: 'image-px', corners })
+    $('saved').hidden = false
+  }
+  render()
+</script>
+</html>

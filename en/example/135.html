@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Line chart notes</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; color: #20384b; background: #eef3f5 }
+  main { overflow: auto }
+  #view { width: 700px; height: 390px; background: white }
+  button { padding: 8px 12px; margin: 12px 6px 0 0; cursor: pointer }
+</style>
+<h2>Daily visits · Sample data</h2>
+<main><div id="view"></div></main>
+<button id="change">Revise Thursday</button>
+<button id="reset">Reset demo</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and editor for moving annotations -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const board = app.tree
+  const chart = new U.Group()
+  board.add(chart)
+  const leader = new U.Line({ stroke: '#b55b31', strokeWidth: 2, hittable: false })
+  board.add(leader)
+  const note = new U.Box({ width: 150, height: 58, fill: '#ffe5bf',
+    cornerRadius: 10, editable: true, hitChildren: false })
+  note.add(new U.Text({ x: 14, y: 16, text: 'New release', fontSize: 18, fill: '#693c21' }))
+  board.add(note)
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+  const values = [34, 52, 46, 80, 59, 67, 48]
+  const annotation = { key: 'Thu', dx: 90, dy: -72 }
+  let anchor
+  function connect() {
+    // Aim at the card center and let the opaque card hide the final segment.
+    leader.points = [anchor.x, anchor.y, note.x + 75, note.y + 29]
+    document.querySelector('pre').textContent =
+      annotation.key + ' · ' + values[days.indexOf(annotation.key)] +
+      ' · Offset ' + Math.round(annotation.dx) + ', ' + Math.round(annotation.dy)
+  }
+  function draw() {
+    chart.removeAll()
+    const points = values.map((v, i) => ({ x: 70 + i * 94, y: 320 - v * 2.6 }))
+    for (const v of [0, 50, 100]) {
+      const y = 320 - v * 2.6
+      chart.add(new U.Line({ points: [60, y, 656, y], stroke: '#c8d5df' }))
+      chart.add(new U.Text({ x: 16, y: y - 10, text: String(v), fontSize: 14 }))
+    }
+    chart.add(new U.Line({ points, stroke: '#187b82', strokeWidth: 4 }))
+    points.forEach(({ x, y }, i) => {
+      chart.add(new U.Ellipse({ x: x - 6, y: y - 6, width: 12, height: 12, fill: '#187b82' }))
+      chart.add(new U.Text({ x: x - 16, y: 336, text: days[i], fontSize: 14 }))
+    })
+    anchor = points[days.indexOf(annotation.key)]
+    note.set({ x: anchor.x + annotation.dx, y: anchor.y + annotation.dy })
+    connect()
+  }
+  app.editor.on('editor.move', () => {
+    annotation.dx = note.x - anchor.x
+    annotation.dy = note.y - anchor.y
+    connect()
+  })
+  document.querySelector('#change').onclick = () => { values[3] = 60; draw() }
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    values[3] = 80
+    Object.assign(annotation, { dx: 90, dy: -72 })
+    draw()
+  }
+  draw()
+</script>
+</html>

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>直角管线编辑</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; background: #eef3f6; color: #143553 }
+  main { overflow: auto }
+  #view { width: 640px; height: 300px; background: white }
+  button { padding: 8px 14px; cursor: pointer }
+</style>
+<p>选中橙色方块，左右拖动中间管段。</p>
+<main><div id="view"></div></main>
+<pre></pre>
+<button>复位</button>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 集成主库与图形编辑器 -->
+<script>
+  const U = LeaferUI
+  const half = 12
+  const app = new U.App({
+    view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: {
+      resizeable: false, rotateable: false, skewable: false,
+      beforeMove({ x }) {
+        // 编辑器给出位移增量，约束的是控制点中心。
+        const center = handle.x + half
+        const next = Math.max(140, Math.min(500, center + x))
+        return { x: next - center, y: 0 }
+      }
+    }
+  })
+  const pipe = new U.Line({ stroke: '#207d86', strokeWidth: 10, strokeJoin: 'round' })
+  app.tree.add(pipe)
+  for (const [x, y, name] of [[80, 70, 'P1'], [560, 230, 'T2']]) {
+    app.tree.add(new U.Rect({ x: x - 32, y: y - 23, width: 64, height: 46,
+      fill: '#143553', cornerRadius: 8 }))
+    app.tree.add(new U.Text({ x: x - 12, y: y - 11, text: name, fill: 'white', fontSize: 18 }))
+  }
+  const handle = new U.Rect({
+    x: 320 - half, y: 70 - half, width: 24, height: 24,
+    fill: '#ff8a35', cornerRadius: 4, editable: true
+  })
+  app.tree.add(handle)
+
+  function route() {
+    const bend = handle.x + half
+    // 两个拐点共用同一个横坐标。
+    pipe.points = [80, 70, bend, 70, bend, 230, 560, 230]
+    document.querySelector('pre').textContent = JSON.stringify(pipe.points)
+  }
+  app.editor.on('editor.move', route)
+  document.querySelector('button').onclick = () => {
+    handle.x = 320 - half
+    route()
+  }
+  route()
+</script>
+</html>

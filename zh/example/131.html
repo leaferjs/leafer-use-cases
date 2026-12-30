@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>设备组缩放</title>
+<style>
+  body { margin: 24px; background: #e8eff2; font: 16px system-ui; color: #1e3d53 }
+  main { overflow: auto }
+  #view { width: 720px; height: 420px; background: white }
+  button { padding: 8px 14px; cursor: pointer }
+</style>
+<p>点选泵组，拖动右下角手柄。</p>
+<main><div id="view"></div></main>
+<button id="reset">恢复原尺寸</button>
+<output></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库和编辑器，提供统一变换框 -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { editSize: 'scale', lockRatio: true, rotateable: false, skewable: false } })
+  // 只有设备组参加编辑，组内元件仍保留各自的标识。
+  const unit = new U.Group({ id: 'unit-7', x: 90, y: 70, editable: true, hitChildren: false })
+  app.tree.add(unit)
+  unit.add(new U.Rect({ width: 320, height: 180, fill: '#e2f0ee', cornerRadius: 14 }))
+  unit.add(new U.Line({ points: [80, 80, 240, 80], stroke: '#40798a', strokeWidth: 12 }))
+  for (const [i, id] of ['P01', 'P02'].entries()) {
+    const x = 80 + 160 * i
+    unit.add(new U.Ellipse({ id, x: x - 40, y: 40, width: 80, height: 80, fill: '#176a73' }))
+    unit.add(new U.Path({ path: 'M ' + (x - 16) + ' 60 l 38 20 l -38 20 Z', fill: 'white' }))
+    unit.add(new U.Text({ x: x - 20, y: 132, text: id, fontSize: 18, fill: '#183c52' }))
+  }
+  function report() {
+    document.querySelector('output').textContent =
+      'X ' + unit.scaleX.toFixed(3) + '  Y ' + unit.scaleY.toFixed(3)
+  }
+  app.editor.on('editor.scale', report)
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    unit.set({ x: 90, y: 70, scaleX: 1, scaleY: 1 })
+    report()
+  }
+  report()
+</script>
+</html>

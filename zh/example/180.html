@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>双语名片基线对齐</title>
+<style>
+  body { margin: 24px; background: #edf2ed; color: #203d34; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 584px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 9px 0 }
+  button { font: inherit; color: inherit; padding: 5px 9px; background: white;
+    border: 1px solid #79938a; border-radius: 5px }
+  .preview { overflow: auto; border-radius: 8px; background: #fff }
+  #stage { width: 584px; height: 292px }
+  output { display: block; margin-top: 8px }
+</style>
+<main>
+  <p>双击姓名或职位修改文字，点名片空白处确认。</p>
+  <div class="controls">
+    <button type="button" id="long">换长英文姓名</button>
+    <button type="button" id="reset">恢复样本</button>
+    <label><input type="checkbox" id="guides" checked> 显示基线</label>
+  </div>
+  <div class="preview"><div id="stage" aria-label="双语名片基线对齐"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 集成主库、Text 排版和原位文本编辑 -->
+<script>
+  const { App, Rect, Group, Text } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'), editor: { moveable: false, resizeable: false,
+      rotateable: false, skewable: false, multipleSelect: false }
+  })
+  const face = 'Arial, "Microsoft YaHei", sans-serif'
+  const ink = '#203d34'
+  const fields = [
+    { id: 'nameZh', x: 50, baseline: 115, width: 150, max: 32, min: 22, bold: true, initial: '陈晓岚' },
+    { id: 'nameEn', x: 228, baseline: 115, width: 300, max: 26, min: 17, bold: true, initial: 'Vivian Chen' },
+    { id: 'roleZh', x: 50, baseline: 166, width: 150, max: 22, min: 16, bold: false, initial: '产品设计负责人' },
+    { id: 'roleEn', x: 228, baseline: 166, width: 300, max: 19, min: 15, bold: false, initial: 'Head of Product Design' }
+  ]
+  const views = new Map()
+  const accepted = new Map()
+  const probe = new Text({ fontFamily: face, textWrap: 'none' })
+  const guides = new Group({ hittable: false })
+
+  app.tree.add([
+    new Rect({ x: 14, y: 14, width: 556, height: 264, fill: '#f9f4e6', stroke: '#b2bea8' }),
+    new Rect({ x: 14, y: 14, width: 556, height: 9, fill: '#2e5d4c' }),
+    new Text({ x: 50, y: 48, text: 'FIELD STUDIO', fontSize: 16, fontWeight: 'bold', fill: '#2e5d4c' }),
+    new Text({ x: 50, y: 218, text: 'team@example.test', fontSize: 15, fill: '#426756' })
+  ])
+  for (const y of [115, 166]) {
+    guides.add(new Rect({ x: 50, y, width: 478, height: 0.7, fill: '#769783' }))
+  }
+  app.tree.add(guides)
+  for (const field of fields) {
+    const view = new Text({
+      x: field.x, fontFamily: face, fontWeight: field.bold ? 'bold' : 'normal',
+      textWrap: 'none', fill: ink, editable: 'single'
+    })
+    app.tree.add(view)
+    views.set(view, field)
+  }
+
+  function layout(view, field, value) {
+    const text = value.trim().replace(/[\r\n]+/g, ' ')
+    for (let size = field.max; text && size >= field.min; size--) {
+      const type = { text, fontSize: size, lineHeight: size * 1.35 }
+      probe.set({ ...type, fontWeight: view.fontWeight })
+      if (probe.getBounds('content', 'inner').width > field.width) continue
+      view.set(type)
+      // 2.3.6 的首行绘制坐标相对于文字层，减去该偏移来放置文字。
+      view.y = field.baseline - view.textDrawData.rows[0].y
+      accepted.set(field.id, text)
+      return true
+    }
+    return false
+  }
+
+  function apply(view, field, text) {
+    if (layout(view, field, text)) {
+      $('status').textContent = '姓名与职位分别沿各自的基线排版。'
+      return
+    }
+    layout(view, field, accepted.get(field.id) ?? field.initial)
+    $('status').textContent = '文字为空或在最小字号仍超宽。已恢复此栏上一次确认的文字。'
+  }
+  function restore() {
+    app.editor.closeInnerEditor()
+    for (const [view, field] of views) apply(view, field, field.initial)
+  }
+  app.editor.on('innerEditor.close', event => {
+    const field = views.get(event.editTarget)
+    if (field) apply(event.editTarget, field, event.editTarget.text)
+  })
+  $('long').onclick = () => {
+    app.editor.closeInnerEditor()
+    for (const [view, field] of views) {
+      if (field.id === 'nameEn') apply(view, field, 'Alexandria Chen-Montgomery')
+    }
+  }
+  $('reset').onclick = restore
+  $('guides').onchange = () => { guides.visible = $('guides').checked }
+  restore()
+</script>
+</html>

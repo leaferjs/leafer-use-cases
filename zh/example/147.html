@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>彩色分支 · 城市漫步</title>
+<style>
+  body { margin:20px; font:16px sans-serif; color:#192a45 }
+  #view { width:720px; height:400px; background:#f5f7fc }
+  button { padding:7px 14px }
+</style>
+<p>拖动右侧主题，观察分支两端的粗细。</p>
+<div id="view"></div>
+<button id="reset">恢复布局</button>
+<output></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库，含元素选择与移动 -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false, multipleSelect: false } })
+  const root = new U.Rect({ x: 24, y: 162, width: 144, height: 76, cornerRadius: 24, fill: '#192a45' })
+  const branches = []
+  // 两条三次曲线沿相反方向围成一个填充区域
+  function ribbon(x, y, endY) {
+    const mid = (168 + x) / 2
+    return [
+      'M', 168, y - 9,
+      'C', mid, y - 9, mid, endY - 2, x, endY - 2,
+      'L', x, endY + 2,
+      'C', mid, endY + 2, mid, y + 9, 168, y + 9, 'Z'
+    ].join(' ')
+  }
+  function label(text, color) {
+    return new U.Text({ text, fill: color, width: 144, fontSize: 18,
+      textAlign: 'center', hittable: false })
+  }
+  // 模拟大纲生成结果，每一项保留独立颜色和起点
+  const topics = [
+    ['公园', '#117968', 176, 36],
+    ['街市', '#b34c30', 200, 172],
+    ['建筑', '#6651b7', 224, 308]
+  ]
+  for (const [text, color, startY, top] of topics) {
+    const path = new U.Path({ fill: color, hittable: false })
+    app.tree.add(path)
+    const node = new U.Rect({ x: 528, y: top, width: 144, height: 56,
+      fill: color, cornerRadius: 18, editable: true })
+    branches.push({ node, path, title: label(text, 'white'), startY, top })
+  }
+  app.tree.add(root)
+  const heading = label('城市漫步', 'white')
+  heading.set({ x: 24, y: 188 })
+  app.tree.add(heading)
+  for (const b of branches) {
+    app.tree.add(b.node)
+    app.tree.add(b.title)
+  }
+  function redraw() {
+    let limited = false
+    for (const { node, title, path, startY } of branches) {
+      // 给曲线留出水平距离，避免端点穿过根节点
+      const x = Math.max(288, Math.min(560, node.x))
+      const y = Math.max(12, Math.min(332, node.y))
+      if (x !== node.x || y !== node.y) limited = true
+      node.set({ x, y })
+      title.set({ x, y: y + 16 })
+      path.path = ribbon(x, startY, y + 28)
+    }
+    document.querySelector('output').textContent = limited ? '已到布局边界' : '根部 18 px · 末端 4 px'
+  }
+  app.editor.on('editor.move', redraw)
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    for (const b of branches) b.node.set({ x: 528, y: b.top })
+    redraw()
+  }
+  redraw()
+</script>
+</html>

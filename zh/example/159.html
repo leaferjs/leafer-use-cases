@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>送风量趋势回放</title>
+<style>
+  body { margin:24px; font:16px sans-serif; color:#203954 }
+  #view { width:640px; height:176px; background:#edf4f8 }
+  input { width:360px; vertical-align:middle }
+  button { padding:8px 16px; margin:10px 6px 0 0 }
+</style>
+<p>AHU-03 · 送风管 · 参考风量 1200 m³/h</p>
+<div id="view"></div>
+<button id="play">回放</button><button id="pause">暂停</button>
+<input id="time" type="range" min="0" max="12" step="0.1" value="0" aria-label="回放秒数">
+<p><output></output></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，绘制风管与箭头 -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- Animate 控制箭头组平移 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 640, height: 176 })
+  const duct = new U.Box({ x: 40, y: 48, width: 560, height: 80, fill: '#d3e5ed', overflow: 'hide' })
+  board.add(duct)
+  const train = new U.Group()
+  duct.add(train)
+  for (let i = -1; i < 7; i++) {
+    train.add(new U.Path({ x: 80 * i, y: 40, path: 'M0 -16 L20 0 L0 16',
+      stroke: '#0b7696', strokeWidth: 6, strokeJoin: 'round' }))
+  }
+  const shift = new LeaferIN.animate.Animate(train, { x: 80 },
+    { duration: 1, easing: 'linear', autoplay: false })
+  // 模拟历史采样，每条读数持续到下一条开始
+  const data = [[0, 300], [4, 1200], [8, 0], [10, 600]]
+  const slider = document.querySelector('#time')
+  let handle
+  function show(t) {
+    let distance = 0, flow = 0
+    for (let i = 0; i < data.length; i++) {
+      const [start, value] = data[i]
+      if (t < start) break
+      const end = Math.min(t, data[i + 1]?.[0] ?? t)
+      distance += (end - start) * 80 * Math.min(value / 1200, 1)
+      flow = value
+    }
+    // 平移一个箭头间距后画面重复
+    train.visible = flow > 0
+    shift.seek(distance % 80 / 80)
+    slider.value = t
+    document.querySelector('output').textContent = t.toFixed(1) + ' s · ' + flow + ' m³/h'
+  }
+  function pause() { cancelAnimationFrame(handle) }
+  slider.oninput = () => { pause(); show(Number(slider.value)) }
+  document.querySelector('#pause').onclick = pause
+  document.querySelector('#play').onclick = () => {
+    pause()
+    const start = performance.now() - (Number(slider.value) % 12) * 1000
+    function tick() {
+      const t = Math.min(12, Math.floor((performance.now() - start) / 100) / 10)
+      show(t)
+      if (t < 12) handle = requestAnimationFrame(tick)
+    }
+    tick()
+  }
+  show(0)
+</script>
+</html>

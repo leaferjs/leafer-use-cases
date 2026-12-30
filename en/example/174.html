@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page hotspots and navigation</title>
+<style>
+  body { margin: 24px; background: #eef2f6; color: #21374a; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 720px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px }
+  button, select { font: inherit; color: inherit; padding: 5px 9px; background: white;
+    border: 1px solid #8193a6; border-radius: 5px }
+  .canvas { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 720px; height: 326px; touch-action: none }
+  output { display: block; margin-top: 8px }
+</style>
+<main>
+  <div class="controls">
+    <label for="target">Home hotspot opens</label>
+    <select id="target"><option value="detail">Visit details</option>
+      <option value="hours">Opening hours</option><option value="">No target</option>
+    </select>
+    <button id="mode" type="button">Preview navigation</button>
+  </div>
+  <div class="canvas"><div id="stage" aria-label="Page hotspots and navigation"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor supplies the core library, graphics editor, ID lookup, and arrows -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script>
+<!-- @leafer-in/linker binds the hotspot to the destination page -->
+<script>
+  const { App, Box, Group, Rect, Text, PointerEvent: HotPointer } = LeaferUI
+  const { Linker } = LeaferIN.linker
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'), editor: { multipleSelect: false, boxSelect: false,
+      resizeable: false, rotateable: false, skewable: false }
+  })
+  app.tree.cacheId = true
+  const pages = {
+    home: { title: 'Studio visits', copy: 'Choose a time to visit the craft studio.', action: 'View visit info' },
+    detail: { title: 'Visit details', copy: 'Pick a date to see the entrance location.', action: 'Back to home' },
+    hours: { title: 'Opening hours', copy: 'Tuesday to Sunday, 10:00–18:00.', action: 'Back to home' }
+  }
+  const nav = { source: 'home', hotspotId: 'home-open', target: 'detail' }
+  const map = new Group()
+  const simulator = new Group({ visible: false })
+  app.tree.add([map, simulator])
+  let wire = null
+  let currentPage = 'home'
+
+  function pageCard(id, x, y, editing) {
+    const data = pages[id]
+    const node = new Box({
+      id: editing ? id : undefined, x, y, width: 184, height: 192,
+      fill: '#eaf3f5', stroke: '#9eb8bf', cornerRadius: 10,
+      editable: editing, hitChildren: !editing
+    })
+    const button = new Rect({
+      id: editing && id === nav.source ? nav.hotspotId : undefined,
+      x: 18, y: 121, width: 148, height: 38, fill: '#146a65', cornerRadius: 6,
+      cursor: editing ? undefined : 'pointer'
+    })
+    node.add([
+      new Text({ x: 18, y: 23, text: data.title, fontSize: 20, fill: '#21374a', hittable: false }),
+      new Text({ x: 18, y: 60, width: 148, text: data.copy, fontSize: 14, fill: '#315064', hittable: false }),
+      button,
+      new Text({ y: 129, width: 184, textAlign: 'center', text: data.action,
+        fontSize: 14, fill: '#fff', hittable: false })
+    ])
+    if (!editing) button.on(HotPointer.TAP, () => {
+      const destination = id === nav.source ? nav.target : 'home'
+      if (Object.hasOwn(pages, destination)) showPage(destination)
+      else $('status').textContent = 'This hotspot has no destination.'
+    })
+    return node
+  }
+
+  function showPage(id) {
+    currentPage = id
+    for (const node of [...simulator.children]) node.destroy()
+    simulator.add(pageCard(id, 268, 61, false))
+    $('status').textContent = `Previewing ${pages[id].title}.`
+  }
+  function connect() {
+    if (wire) wire.destroy()
+    // Connect the hotspot's right edge to the destination artboard's left edge.
+    wire = nav.target ? new Linker({
+      startPoint: { id: nav.hotspotId, point: 'right', direction: 'right' },
+      endPoint: { id: nav.target, point: 'left', direction: 'left' },
+      stroke: '#206f9f', strokeWidth: 3, endArrow: 'angle', zIndex: -1, hittable: false
+    }) : null
+    if (wire) map.add(wire)
+    $('status').textContent = nav.target ? `Home hotspot → ${pages[nav.target].title}. Drag a page to arrange the diagram.` : 'The home hotspot has no target.'
+  }
+  map.add([
+    pageCard('home', 22, 88, true),
+    pageCard('detail', 272, 24, true),
+    pageCard('hours', 512, 109, true)
+  ])
+  $('target').onchange = () => { nav.target = $('target').value; connect() }
+  $('mode').onclick = () => {
+    const preview = !simulator.visible
+    app.editor.cancel()
+    map.visible = !preview
+    simulator.visible = preview
+    $('target').disabled = preview
+    $('mode').textContent = preview ? 'Back to editing' : 'Preview navigation'
+    if (preview) showPage('home')
+    else connect()
+  }
+  connect()
+</script>
+</html>

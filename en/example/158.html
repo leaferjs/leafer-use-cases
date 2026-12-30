@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Inpainting mask</title>
+<style>
+  body { margin:24px; font:16px sans-serif; color:#253450 }
+  button { margin:0 6px 10px 0; padding:8px 16px }
+  button[aria-pressed=true] { background:#224c87; color:white }
+  #view { width:600px; height:360px; cursor:crosshair }
+</style>
+<button id="paint">Brush</button><button id="erase">Erase</button>
+<button id="undo">Undo stroke</button><button id="clear">Clear mask</button>
+<div id="view"></div>
+<p><output></output></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core with stroke drawing and group erasing -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 600, height: 360 })
+  // Keep the product artwork outside the mask group.
+  board.add(new U.Rect({ width: 600, height: 360, fill: '#f3e1cd' }))
+  board.add(new U.Rect({ x: 202, y: 48, width: 196, height: 270, cornerRadius: 36, fill: '#235e60' }))
+  board.add(new U.Rect({ x: 220, y: 138, width: 160, height: 88, fill: '#f6cc62' }))
+  const mask = new U.Group({ opacity: 0.6, hittable: false })
+  board.add(mask)
+  const surface = new U.Rect({ width: 600, height: 360, fill: 'transparent' })
+  board.add(surface)
+  const $ = id => document.getElementById(id)
+  let erasing = false
+  let stroke = null
+  let points = []
+  function report() {
+    $('paint').setAttribute('aria-pressed', String(!erasing))
+    $('erase').setAttribute('aria-pressed', String(erasing))
+    document.querySelector('output').textContent = (erasing ? 'Erase' : 'Brush') +
+      ' · ' + 'Strokes ' + mask.children.length
+  }
+  surface.on('pointer.down', e => {
+    const { x, y } = e.getInnerPoint(surface)
+    // A tiny segment with round caps makes a single click visible.
+    points = [x, y, x + 0.01, y]
+    stroke = new U.Line({ points, stroke: '#dc235c', strokeWidth: erasing ? 20 : 40,
+      strokeCap: 'round', strokeJoin: 'round', eraser: erasing })
+    mask.add(stroke)
+    report()
+  })
+  surface.on('pointer.move', e => {
+    if (!stroke) return
+    const { x, y } = e.getInnerPoint(surface)
+    points.push(x, y)
+    stroke.points = points.slice()
+  })
+  function finish() { stroke = null }
+  board.on('pointer.up', finish)
+  surface.on('pointer.leave', finish)
+  $('paint').onclick = () => { erasing = false; report() }
+  $('erase').onclick = () => { erasing = true; report() }
+  $('undo').onclick = () => { mask.children.at(-1)?.remove(); report() }
+  $('clear').onclick = () => { mask.removeAll(); report() }
+  report()
+</script>
+</html>

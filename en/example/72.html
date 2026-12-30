@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scope canvas assistant edits to the selection and respect locked layers</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">Try gold theme</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and graphics editor -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new U.App({ view: $("stage"), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const A = "#ffb754"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const nodes=new Map()
+  for(let i=0;i<2;i++){
+    const group=add(new U.Group({x:68+i*282,y:83,editable:true,hitChildren:false}))
+    nodes.set('panel'+i,rect(0,0,230,180,P,{cornerRadius:12},group))
+    nodes.set('badge'+i,rect(20,102,61,34,G,{locked:true,cornerRadius:8},group))
+    label(i?'Reference':'Event card',20,26,{},group)
+  }
+  $('b0').onclick=()=>{
+    const scope=new Set()
+    function allow(node){
+      if(node.locked)return
+      scope.add(node)
+      node.children?.forEach(allow)
+    }
+    // Use the selection as input and validate every target.
+    app.editor.list.forEach(allow)
+    let applied=0
+    for(const id of ['panel0','panel1','badge0']){
+      const node=nodes.get(id)
+      if(scope.has(node)){node.fill=A;applied++}
+    }
+    say('Authorized edits: '+applied)
+  }
+</script>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Move workpieces between conveyor stations in a 2D production twin</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">Next second</button>
+<button type="button" id="b1">Back to start</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core canvas and shapes -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const path = (data, extra = {}, parent = board) =>
+      add(new U.Path({ path: data, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const route = [[70,115],[260,115],[260,205],[565,205]]
+  path('M '+route.map(p=>p.join(' ')).join(' L '),{stroke:'#c6dbe3',strokeWidth:26})
+  for (const [name,x,y] of [['Load',70,115],['Inspect',260,115],['Unload',565,205]]) {
+    dot(x,y,21,P,{stroke:R,strokeWidth:2})
+    label(name,x-18,y+29)
+  }
+  const part = rect(0,0,26,20,G,{around:'center',cornerRadius:4})
+  const schedule = [[0,0],[2,190],[4,190],[8,585]]
+  let t = 0
+  function render() {
+    const end = Math.max(1,schedule.findIndex(([seconds])=>seconds>=t))
+    const [a,d0] = schedule[end-1], [b,d1] = schedule[end]
+    // Resolve distance before finding the position on a segment.
+    let distance = d0+(d1-d0)*(t-a)/(b-a)
+    for (let i=1;i<route.length;i++) {
+      const [x,y] = route[i-1], [u,v] = route[i]
+      const length = Math.hypot(u-x,v-y)
+      if (distance<=length) {
+        part.set({x:x+(u-x)*distance/length,y:y+(v-y)*distance/length})
+        break
+      }
+      distance-=length
+    }
+    say(t+' s · '+(t>=2&&t<=4?'Inspection hold':t===8?'At unload':'In transit'))
+  }
+  $('b0').onclick=()=>{ t=Math.min(8,t+1); render() }
+  $('b1').onclick=()=>{ t=0; render() }
+  render()
+</script>
+</html>

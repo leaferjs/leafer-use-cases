@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendar holidays and anniversaries</title>
+<style>
+  body { margin:24px;background:#eef1ec;color:#243e35;font:16px/1.5 system-ui,sans-serif }
+  main { max-width:652px;margin:auto }
+  select { font:inherit;padding:4px;margin-bottom:10px }
+  .preview { overflow:auto;background:#fff;border-radius:8px }
+  #stage { width:652px;height:435px }
+  output { display:block;margin:9px 0 }
+</style>
+<main>
+  <p>Double-click the plus sign or an existing note in a date cell. Click outside the cell to confirm.</p>
+  <label for="month">Month</label>
+  <select id="month"><option value="6">2026-07</option><option value="7">2026-08</option>
+    <option value="11">2026-12</option></select>
+  <div class="preview"><div id="stage" aria-label="Calendar holidays and anniversaries"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor supplies canvas layout and in-place text editing -->
+<script>
+  const { App, Rect, Group, Text }=LeaferUI
+  const $=id=>document.getElementById(id)
+  const app=new App({
+    view:$('stage'),editor:{multipleSelect:false,boxSelect:false,moveable:false,
+      resizeable:false,rotateable:false,skewable:false}
+  })
+  const cells=new Group()
+  app.tree.add(cells)
+  const year=2026, w=88, h=63, gridLeft=18, gridTop=42
+  const holiday={'2026-12-25':'Christmas'}
+  const notes=new Map([['2026-07-12','Move-in anniversary'],['2026-08-31','First trip']])
+  const fields=new Map()
+  const weekdays=['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
+  weekdays.forEach((text,i)=>app.tree.add(new Text({
+    x:gridLeft+i*w,y:13,width:w,text,textAlign:'center',fontSize:13,fill:'#355c4c',hittable:false
+  })))
+  function paint() {
+    app.editor.closeInnerEditor()
+    app.editor.cancel()
+    fields.clear()
+    for(const child of [...cells.children]) child.destroy()
+    const month=Number($('month').value)
+    const first=new Date(Date.UTC(year,month,1))
+    const days=new Date(Date.UTC(year,month+1,0)).getUTCDate()
+    const offset=(first.getUTCDay()+6)%7
+    for(let day=1;day<=days;day++){
+      // Use the full date as the key. Rows and columns only determine position.
+      const index=offset+day-1
+      const x=gridLeft+index%7*w,y=gridTop+Math.floor(index/7)*h
+      const date=new Date(Date.UTC(year,month,day)).toISOString().slice(0,10)
+      const note=new Text({x:x+6,y:y+37,width:w-12,height:20,text:notes.get(date)??'',
+        placeholder:'＋',placeholderColor:'#6c8c7e',textWrap:'none',textOverflow:'…',
+        fontSize:12,fill:'#2d4d42',editable:'single'})
+      fields.set(note,date)
+      cells.add([
+        new Rect({x,y,width:w-2,height:h-2,fill:'#f5f8ee',cornerRadius:4,hittable:false}),
+        new Text({x:x+6,y:y+3,text:String(day),fontSize:14,fill:'#284d3d',hittable:false}),
+        new Text({x:x+6,y:y+20,width:w-12,height:16,text:holiday[date]??'',
+          textWrap:'none',textOverflow:'…',fontSize:11,fill:'#ad5944',hittable:false}),
+        note
+      ])
+    }
+    $('status').textContent='Holidays sit under the date, and anniversaries go in the bottom line.'
+  }
+  app.editor.on('innerEditor.close',event=>{
+    const node=event.editTarget
+    const date=fields.get(node)
+    if(!date)return
+    const value=node.text.trim().replace(/[\r\n]+/g,' ')
+    node.text=value
+    if(value) notes.set(date,value)
+    else notes.delete(date)
+    $('status').textContent=value?`${date} saved: ${value}`:`Anniversary cleared for ${date}`
+  })
+  $('month').onchange=paint
+  paint()
+</script>
+</html>

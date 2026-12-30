@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>冷却水回路组态图 · LeaferJS</title>
+<style>
+  body { margin: 24px auto; padding: 0 14px; max-width: 620px;
+    font: 16px/1.5 system-ui, sans-serif; color: #e1edf2; background: #0e1b24 }
+  h1 { margin-bottom: 8px; font-size: 1.5rem }
+  h2 { margin: 0 0 8px; font-size: 1rem }
+  button { margin: 0 8px 8px 0; padding: 6px 10px; font: inherit; cursor: pointer }
+  .panels { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 12px }
+  .board { width: 280px; height: 156px; outline: 1px solid #385563;
+    background: radial-gradient(#42606f 1px, transparent 1px) 0 0 / 16px 16px }
+  #status { color: #aedacb }
+</style>
+<main>
+  <h1>冷却水回路组态图</h1>
+  <p>在设计器中拖动压力卡片，再将图纸应用到运行预览。</p>
+  <button id="apply" type="button">应用图纸</button>
+  <button id="sample" type="button">模拟读数</button>
+  <div class="panels">
+    <section aria-labelledby="design-title">
+      <h2 id="design-title">设计器</h2>
+      <div class="board" id="designer"></div>
+    </section>
+    <section aria-labelledby="runtime-title">
+      <h2 id="runtime-title">运行预览</h2>
+      <div class="board" id="runtime"></div>
+    </section>
+  </div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布、拖拽和 JSON 导入导出 -->
+<script>
+  const scadaUI = LeaferUI
+  const designer = new scadaUI.Leafer({ view: document.getElementById('designer') })
+  const runtime = new scadaUI.Leafer({ view: document.getElementById('runtime') })
+  const runtimeStatus = document.getElementById('status')
+
+  // 标签和数值占位放在同一组，移动时共享组坐标。
+  const designCard = new scadaUI.Group({
+    x: 20, y: 28, draggable: true,
+    dragBounds: { x: 0, y: 0, width: 280, height: 156 },
+    children: [
+      { tag: 'Rect', width: 144, height: 74, cornerRadius: 8, fill: '#214455' },
+      { tag: 'Text', x: 12, y: 10, text: '回水压力', fontSize: 14, fill: '#c3d9e2' },
+      { tag: 'Text', id: 'pressure-value', x: 12, y: 34, text: '— kPa',
+        fontSize: 24, fill: '#a3efcf' }
+    ]
+  })
+  designer.add(designCard)
+
+  // 用稳定的图元 ID 绑定点位，模拟读数单独保存在内存中。
+  const binding = { nodeId: 'pressure-value', point: 'cooling.return.pressure' }
+  const readings = { 'cooling.return.pressure': 240 }
+  let runtimeValue
+  let runtimePoint
+  let revision = 0
+
+  function showReading() {
+    const value = readings[runtimePoint]
+    runtimeValue.text = `${value} kPa`
+    runtimeStatus.textContent = `运行预览 · 已加载图纸 ${revision} 次 · 模拟压力 ${value} kPa`
+  }
+
+  function applyDrawing() {
+    // 只导出图纸内容，拖拽权限和约束由设计器决定。
+    const scene = designCard.toJSON()
+    delete scene.draggable
+    delete scene.dragBounds
+    const payload = JSON.stringify({ schemaVersion: 1, scene, binding })
+
+    // 预览端从 JSON 重建独立的树，再给新的文字对象应用最新读数。
+    const drawing = JSON.parse(payload)
+    const card = new scadaUI.Group(drawing.scene)
+    runtime.clear()
+    runtime.add(card)
+    runtimeValue = card.children.find(child => child.id === drawing.binding.nodeId)
+    runtimePoint = drawing.binding.point
+    revision += 1
+    showReading()
+  }
+
+  document.getElementById('apply').onclick = applyDrawing
+  document.getElementById('sample').onclick = () => {
+    readings[runtimePoint] = readings[runtimePoint] === 240 ? 280 : 240
+    showReading()
+  }
+  applyDrawing()
+</script>
+</html>

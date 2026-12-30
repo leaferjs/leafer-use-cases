@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>商品透明边缘修整</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eef2f6; color: #172b3d; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 674px; margin: auto }
+  h1 { font-size: 24px; margin: 0 0 10px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px }
+  button, input, textarea, select { font: inherit }
+  button { color: inherit; background: #fff; border: 1px solid #8298a7; border-radius: 6px; padding: 5px 10px; cursor: pointer }
+  .preview { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 674px; height: 330px }
+
+</style>
+<main>
+  <h1>商品透明边缘修整</h1>
+  <div class="controls">
+    <label for="backdrop">检查背景</label>
+    <select id="backdrop"><option value="dark">深色</option><option value="light">浅色</option></select>
+    <button id="reset">恢复边缘</button><span>拖右图的蓝色手柄向右修边。</span>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布与场景元素 -->
+<script src="https://unpkg.com/@leafer-in/editor@2.3.6/dist/editor.min.js"></script> <!-- @leafer-in/editor 图形编辑器，提供选择及变换 -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script> <!-- @leafer-in/resize 提供插件使用的尺寸调整能力 -->
+<script>
+  const { App, Group, Rect, Line, Text, Image: LeaferImage } = LeaferUI
+  const { EditorMoveEvent } = LeaferIN.editor
+  const stage = document.querySelector('#stage')
+  const status = document.querySelector('#status')
+  const left = 62
+  const right = 383
+  const imageTop = 53
+  const width = 214
+  const height = 240
+  const firstCut = 37
+  const lastCut = 56
+  const app = new App({ view: stage, editor: {
+    resizeable: false, rotateable: false, skewable: false, multipleSelect: false,
+    beforeMove({ target, x }) {
+      const next = Math.min(right + lastCut - 9, Math.max(right + firstCut - 9, target.x + x))
+      return { x: next - target.x, y: 0 }
+    }
+  } })
+  const tree = app.tree
+  const backdrop = document.querySelector('#backdrop')
+
+  // 在离屏 Canvas 上生成一份模拟带 Alpha 的 PNG。
+  const source = document.createElement('canvas')
+  source.width = width
+  source.height = height
+  const ctx = source.getContext('2d')
+  ctx.fillStyle = 'rgba(255, 251, 228, 0.64)'
+  ctx.fillRect(39, 31, 11, 181)
+  ctx.fillStyle = '#a7794e'
+  ctx.fillRect(48, 29, 116, 184)
+  ctx.fillStyle = '#d6a77a'
+  ctx.fillRect(55, 34, 102, 168)
+  ctx.fillStyle = '#f5e2c4'
+  ctx.fillRect(62, 91, 88, 45)
+  ctx.fillStyle = '#845f47'
+  ctx.fillRect(74, 108, 64, 8)
+  const url = source.toDataURL('image/png')
+
+  const backgrounds = [left, right].map((x, index) => {
+    const plate = new Rect({ x, y: imageTop, width, height, cornerRadius: 6, fill: '#27394a' })
+    tree.add(plate)
+    tree.add(new Text({ x, y: 18, width, textAlign: 'center',
+      text: index ? '修边预览' : '原始抠图', fontSize: 16, fill: '#234457' }))
+    return plate
+  })
+  tree.add(new LeaferImage({ x: left, y: imageTop, width, height, url }))
+  const result = new Group({ x: right, y: imageTop })
+  const mask = new Rect({ width, height, fill: '#000', mask: 'path' })
+  // 路径遮罩放在图片前，独立的背景层不受遮罩影响。
+  result.add(mask)
+  result.add(new LeaferImage({ width, height, url }))
+  tree.add(result)
+
+  const guide = new Line({ stroke: '#62c1fd', strokeWidth: 2, dashPattern: [4, 5], hittable: false })
+  const handle = new Rect({ x: right + firstCut - 9, y: imageTop + 7, width: 18, height: 18,
+    fill: '#1886c8', cornerRadius: 4, stroke: '#fff', strokeWidth: 1, editable: true })
+  tree.add(guide)
+  tree.add(handle)
+
+  function update() {
+    const trim = handle.x + 9 - right
+    mask.set({ x: trim, width: width - trim })
+    const x = right + trim
+    guide.points = [x, imageTop + 26, x, imageTop + height - 4]
+    status.textContent = '左侧裁切 ' + Math.round(trim - firstCut) + ' px'
+  }
+
+  app.editor.on(EditorMoveEvent.MOVE, update)
+  backdrop.onchange = () => {
+    for (const plate of backgrounds) plate.fill = backdrop.value === 'dark' ? '#27394a' : '#f3eee5'
+  }
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    handle.x = right + firstCut - 9
+    update()
+  }
+  update()
+</script>
+</html>

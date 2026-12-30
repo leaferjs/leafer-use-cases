@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机壳定制工具怎么裁图？用 LeaferJS 保留圆角并挖出镜头孔</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">换底色</button>
+<button id="b1">复位</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库含编辑器 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const app = new U.App({
+    view: $('stage'), tree: {}, sky: {},
+    editor: { rotateable: false, skewable: false, flipable: false, resizeable: false }
+  })
+  const board = app.tree
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  const desk = rect(0, 0, 660, 380, '#dce7ef')
+  const shell = new U.Group({ x: 240, y: 30 })
+  board.add(shell)
+  // 同一遮罩内的第二条轮廓挖出孔位。
+  shell.add(new U.Path({
+    path: 'X 0 0 180 320 32 X 16 16 64 72 14',
+    windingRule: 'evenodd', fill: ink, mask: true
+  }))
+  const home = { x: -60, y: -60 }
+  const print = new U.Group({ ...home, editable: true, hitChildren: false })
+  shell.add(print)
+  rect(0, 0, 300, 440, '#235ba5', {}, print)
+  for (let y = 12; y < 420; y += 46) {
+    for (let x = 12; x < 280; x += 46) {
+      print.add(new U.Ellipse({ x, y, width: 26, height: 26, fill: gold }))
+    }
+  }
+  $('b0').onclick = () => desk.fill = desk.fill === ink ? '#dce7ef' : ink
+  $('b1').onclick = () => print.set(home)
+</script>
+</html>

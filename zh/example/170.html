@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>商品主图价格排版</title>
+<style>
+  body { margin: 24px; background: #eef2f2; color: #163b36; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 640px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 }
+  select { font: inherit; color: inherit; padding: 4px 8px; background: white; border: 1px solid #738c85 }
+  .preview { overflow: auto; border-radius: 8px }
+  #stage { width: 640px; height: 278px }
+  output { display: block; margin: 10px 0 }
+</style>
+<main>
+  <div class="controls">
+    <label for="amount">价格样本</label>
+    <select id="amount">
+      <option value="7900">整数价</option>
+      <option value="7905">小数价</option>
+      <option value="123456789">长价格</option>
+      <option value="999999999999999">超宽价格</option>
+    </select>
+    <label for="market">货币格式</label>
+    <select id="market">
+      <option value="zh-CN">zh-CN · CNY</option>
+      <option value="en-US">en-US · USD</option>
+      <option value="de-DE">de-DE · EUR</option>
+    </select>
+    <label><input type="checkbox" id="guides" checked> 显示价格框</label>
+  </div>
+  <div class="preview"><div id="stage" aria-label="商品主图价格排版"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui 主库提供 Text 内容测量、分组和主图绘制 -->
+<script>
+  const { Leafer: Preview, Group, Rect, Ellipse, Text } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new Preview({ view: $('stage'), fill: '#f8f5ed' })
+  const currencyByLocale = { 'zh-CN': 'CNY', 'en-US': 'USD', 'de-DE': 'EUR' }
+  const area = { left: 291, right: 591, top: 143, bottom: 231 }
+  const maxSize = 64
+  const minSize = 34
+  const ink = '#143c35'
+
+  // 用几何图形模拟商品图，保留独立的价格排版区域。
+  board.add([
+    new Ellipse({ x: 42, y: 25, width: 202, height: 202, fill: '#e1e9d7' }),
+    new Ellipse({ x: 86, y: 219, width: 122, height: 12, fill: '#c9d4bd' }),
+    new Rect({ x: 105, y: 64, width: 90, height: 151, fill: '#638c76', cornerRadius: 19 }),
+    new Rect({ x: 115, y: 50, width: 70, height: 24, fill: '#2c5148', cornerRadius: 6 }),
+    new Rect({ x: 113, y: 127, width: 74, height: 42, fill: '#f8efd3', cornerRadius: 4 }),
+    new Text({ x: 291, y: 59, text: '随行保温杯', fontSize: 26, fill: ink }),
+    new Text({ x: 291, y: 102, text: '商品售价', fontSize: 15, fill: '#46655a' })
+  ])
+  const guide = new Group({ hittable: false })
+  guide.add(new Rect({
+    x: area.left, y: area.top, width: area.right - area.left, height: area.bottom - area.top,
+    stroke: '#8da295', dashPattern: [4, 4]
+  }))
+  board.add(guide)
+
+  const price = new Group()
+  function priceRun() {
+    const node = new Text({
+      fontFamily: 'Arial, sans-serif', fontWeight: 'bold', textWrap: 'none', fill: ink
+    })
+    price.add(node)
+    return node
+  }
+  const integer = priceRun()
+  const decimal = priceRun()
+  const currency = priceRun()
+  board.add(price)
+
+  function formatPrice(minor, locale) {
+    const fractionDigits = minor % 100 === 0 ? 0 : 2
+    const formatter = new Intl.NumberFormat(locale, {
+      style: 'currency', currency: currencyByLocale[locale],
+      minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits
+    })
+    const parts = formatter.formatToParts(minor / 100)
+    const join = types => parts.filter(part => types.includes(part.type)).map(part => part.value).join('')
+    return {
+      whole: join(['integer', 'group']), fraction: join(['decimal', 'fraction']),
+      symbol: join(['currency']), formatted: parts.map(part => part.value).join(''),
+      symbolFirst: parts[0].type === 'currency',
+      currencyGap: parts.some(part => part.type === 'literal') ? 9 : 4
+    }
+  }
+
+  function measure(node, text, fontSize, lift = 0) {
+    node.set({ text, fontSize, lineHeight: fontSize, visible: Boolean(text) })
+    if (!text) return { node, width: 0, left: 0, bottom: 0 }
+    const bounds = node.getBounds('content', 'inner')
+    return { node, width: bounds.width, left: bounds.x, bottom: bounds.y + bounds.height + lift }
+  }
+
+  function render() {
+    const value = formatPrice(Number($('amount').value), $('market').value)
+    const widthLimit = area.right - area.left
+    price.visible = false
+    for (let size = maxSize; size >= minSize; size--) {
+      const large = measure(integer, value.whole, size)
+      const cents = measure(decimal, value.fraction, Math.round(size * .55), 3)
+      const sign = measure(currency, value.symbol, Math.round(size * .48), 3)
+      const total = large.width + cents.width + sign.width + value.currencyGap
+      if (total > widthLimit) continue
+      // 以右边界为锚，整数和小数相接，货币符号留独立间距。
+      const x = area.right - total
+      const numbersX = x + (value.symbolFirst ? sign.width + value.currencyGap : 0)
+      const signX = value.symbolFirst ? x : area.right - sign.width
+      for (const [run, left] of [[large, numbersX], [cents, numbersX + large.width], [sign, signX]]) {
+        run.node.set({ x: left - run.left, y: area.bottom - run.bottom })
+      }
+      price.visible = true
+      $('status').textContent = `${value.formatted} · 整数字号 ${size} px · 价格宽 ${total.toFixed(1)} / ${widthLimit} px`
+      return
+    }
+    $('status').textContent = `${value.formatted} · 缩至 ${minSize} px 仍超宽，请改用宽版模板。`
+  }
+
+  $('amount').onchange = render
+  $('market').onchange = render
+  $('guides').onchange = () => { guide.visible = $('guides').checked }
+  render()
+</script>
+</html>

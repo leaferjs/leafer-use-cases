@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>组织切片的可编辑轮廓</title>
+<style>
+  body{margin:24px;background:#edf2ed;color:#244137;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:562px;margin:auto}
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0}
+  button{font:inherit;padding:4px 8px}
+  .preview{overflow:auto;background:#fff;border-radius:8px}
+  #stage{width:562px;height:320px;touch-action:none}
+  output{display:block;margin-top:8px}
+  pre{white-space:pre-wrap;background:white;padding:8px}
+</style>
+<main>
+  <p>绿点移动锚点，橙点修改切线。灰点是自动镜像的控制点。</p>
+  <div class="controls">
+    <label><input type="checkbox" id="handles" checked> 显示控制点</label>
+    <button type="button" id="save">查看轮廓数据</button>
+  </div>
+  <div class="preview"><div id="stage" aria-label="组织切片的可编辑轮廓"></div></div>
+  <output id="status" aria-live="polite"></output>
+  <pre id="json" hidden></pre>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 提供控制点拖动和三次路径绘制 -->
+<script>
+  const {App,Path,Line,Ellipse,Text}=LeaferUI
+  const $=id=>document.getElementById(id)
+  const app=new App({view:$('stage'),editor:{multipleSelect:false,boxSelect:false,
+    resizeable:false,rotateable:false,skewable:false}})
+  const knots=[
+    {x:112,y:160,dx:0,dy:-45},{x:250,y:92,dx:76,dy:0},
+    {x:435,y:159,dx:0,dy:47},{x:263,y:242,dx:-80,dy:0}
+  ]
+  function outline(points){
+    const a=points[0]
+    const commands=points.map((p,i)=>{
+      const q=points[(i+1)%points.length]
+      return `C ${p.x+p.dx} ${p.y+p.dy} ${q.x-q.dx} ${q.y-q.dy} ${q.x} ${q.y}`
+    })
+    return `M ${a.x} ${a.y} ${commands.join(' ')} Z`
+  }
+  app.tree.add(new Path({path:outline(knots),fill:'#e3eddb',stroke:'#9ea99b',dashPattern:[5,4]}))
+  const section=new Path({fill:'#78a88a55',stroke:'#247760',strokeWidth:3,hittable:false})
+  app.tree.add(section)
+  app.tree.add(new Text({x:23,y:20,text:'植物组织切片示意',fontSize:15,fill:'#33594d',hittable:false}))
+  function dot(fill,size,editable){
+    return new Ellipse({around:'center',width:size,height:size,fill,stroke:'#fff',strokeWidth:2,editable,
+      hittable:Boolean(editable)})
+  }
+  const controls=knots.map(()=>{
+    const guide=new Line({stroke:'#7b9985',strokeWidth:1,hittable:false})
+    const anchor=dot('#297e66',15,'single')
+    const handle=dot('#be7a48',12,'single')
+    const mirror=dot('#a9b9ac',9,false)
+    app.tree.add([guide,mirror,anchor,handle])
+    return {guide,mirror,anchor,handle}
+  })
+  function render(){
+    section.path=outline(knots)
+    controls.forEach(({guide,mirror,anchor,handle},i)=>{
+      const {x,y,dx,dy}=knots[i]
+      anchor.set({x,y})
+      handle.set({x:x+dx,y:y+dy})
+      mirror.set({x:x-dx,y:y-dy})
+      guide.points=[mirror.x,mirror.y,handle.x,handle.y]
+      for(const node of [guide,mirror,anchor,handle])node.visible=$('handles').checked
+    })
+  }
+  app.editor.on('editor.move',()=>{
+    const node=app.editor.element
+    const i=controls.findIndex(item=>item.anchor===node||item.handle===node)
+    if(i<0)return
+    const knot=knots[i]
+    // 锚点移动保留切线偏移；拖切线点则改相对于锚点的向量。
+    if(node===controls[i].anchor){knot.x=node.x;knot.y=node.y}
+    else{knot.dx=node.x-knot.x;knot.dy=node.y-knot.y}
+    render()
+    $('status').textContent=`锚点 ${i+1} · 位置 (${knot.x.toFixed(0)}, ${knot.y.toFixed(0)})`
+  })
+  $('handles').onchange=()=>{app.editor.cancel();render()}
+  $('save').onclick=()=>{
+    $('json').textContent=JSON.stringify({coordinateSpace:'figure-px',knots},null,2)
+    $('json').hidden=false
+  }
+  render()
+</script>
+</html>

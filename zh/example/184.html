@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>海报文字回填演示</title>
+<style>
+  body { margin: 20px; background: #eaf1ee; color: #1c4438; font: 16px/1.5 system-ui,sans-serif }
+  main { max-width: 400px; margin: auto }
+  #stage { width: 100%; height: 298px; margin-bottom: 10px }
+  form { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 }
+  input,button { font: inherit; padding: 5px 8px }
+  input { flex: 1; min-width: 140px }
+  output { display: block }
+</style>
+<main>
+  <p>点画布上任意文字块，在原生输入栏改字。</p>
+  <div id="stage" aria-label="海报文字回填演示"></div>
+  <label for="draft" id="field">未选择文字块</label>
+  <form id="panel">
+    <input id="draft" type="text" maxlength="100" disabled>
+    <button id="apply" type="submit" disabled>确认</button>
+    <button id="cancel" type="button" disabled>取消</button>
+  </form>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui 网页版负责画布点击、文字渲染和测量 -->
+<script>
+  const { Leafer: Poster, Box, Rect, Text, PointerEvent: PosterPointer } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new Poster({ view: $('stage'), fill: '#f4ecd6' })
+  const specs = [
+    { id:'headline',name:'海报标题',value:'周末植物工作坊',y:54,size:23,height:62 },
+    { id:'detail',name:'活动说明',value:'周六 14:00 · 一起做植物拓印',y:151,size:16,height:48 }
+  ]
+  const width = Math.min(264, $('stage').clientWidth - 44)
+  const views = new Map()
+  let editing = null
+  board.add(new Rect({ x:22,y:238,width,height:18,fill:'#598f7c',cornerRadius:6 }))
+
+  for (const spec of specs) {
+    const box = new Box({ x:22,y:spec.y,width,height:spec.height,fill:'#fff8e4',
+      stroke:'#b9c2a4',cursor:'pointer',hitChildren:false })
+    const view = new Text({
+      x:8,y:5,width:width-16,text:spec.value,fontSize:spec.size,lineHeight:spec.size*1.15,
+      textWrap:'break',fill:'#1c4438'
+    })
+    box.add(view)
+    board.add(box)
+    views.set(spec.id,{box,view,spec})
+    box.on(PosterPointer.TAP, () => begin(spec.id))
+  }
+  const probe = new Text({ width:width-16,textWrap:'break' })
+
+  function begin(id) {
+    editing = id
+    const { spec,view } = views.get(id)
+    $('field').textContent = spec.name
+    $('draft').value = view.text
+    for (const key of ['draft','apply','cancel']) $(key).disabled = false
+    $('status').textContent = '正在输入，确认后才更新画布。'
+    for (const [key,{box}] of views) box.stroke = key === id ? '#458471' : '#b9c2a4'
+    $('draft').focus()
+  }
+  function finish(message) {
+    editing = null
+    for (const key of ['draft','apply','cancel']) $(key).disabled = true
+    $('draft').value = ''
+    $('field').textContent = '未选择文字块'
+    $('status').textContent = message
+    for (const {box} of views.values()) box.stroke = '#b9c2a4'
+  }
+  $('panel').onsubmit = event => {
+    event.preventDefault()
+    if (!editing) return
+    const { spec,view } = views.get(editing)
+    const value = $('draft').value.trim()
+    // 用与当前字段相同的字宽和行高测草稿。
+    probe.set({ text:value,fontSize:spec.size,lineHeight:spec.size*1.15 })
+    if (!value || probe.getBounds('content','inner').height > spec.height-10) {
+      $('status').textContent = '文字为空或超出文字区，请缩短后确认。'
+      return
+    }
+    view.text = value
+    finish('已更新当前文字块。')
+  }
+  $('cancel').onclick = () => finish('已取消，本次草稿未写入。')
+</script>
+</html>

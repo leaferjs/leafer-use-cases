@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Supply airflow replay</title>
+<style>
+  body { margin:24px; font:16px sans-serif; color:#203954 }
+  #view { width:640px; height:176px; background:#edf4f8 }
+  input { width:360px; vertical-align:middle }
+  button { padding:8px 16px; margin:10px 6px 0 0 }
+</style>
+<p>AHU-03 · Supply duct · Reference flow 1200 m³/h</p>
+<div id="view"></div>
+<button id="play">Play</button><button id="pause">Pause</button>
+<input id="time" type="range" min="0" max="12" step="0.1" value="0" aria-label="Replay time in seconds">
+<p><output></output></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core draws the duct and arrows -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- Animate moves the arrow group -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 640, height: 176 })
+  const duct = new U.Box({ x: 40, y: 48, width: 560, height: 80, fill: '#d3e5ed', overflow: 'hide' })
+  board.add(duct)
+  const train = new U.Group()
+  duct.add(train)
+  for (let i = -1; i < 7; i++) {
+    train.add(new U.Path({ x: 80 * i, y: 40, path: 'M0 -16 L20 0 L0 16',
+      stroke: '#0b7696', strokeWidth: 6, strokeJoin: 'round' }))
+  }
+  const shift = new LeaferIN.animate.Animate(train, { x: 80 },
+    { duration: 1, easing: 'linear', autoplay: false })
+  // Mock history. Hold each reading until the next sample.
+  const data = [[0, 300], [4, 1200], [8, 0], [10, 600]]
+  const slider = document.querySelector('#time')
+  let handle
+  function show(t) {
+    let distance = 0, flow = 0
+    for (let i = 0; i < data.length; i++) {
+      const [start, value] = data[i]
+      if (t < start) break
+      const end = Math.min(t, data[i + 1]?.[0] ?? t)
+      distance += (end - start) * 80 * Math.min(value / 1200, 1)
+      flow = value
+    }
+    // The pattern repeats after one arrow spacing.
+    train.visible = flow > 0
+    shift.seek(distance % 80 / 80)
+    slider.value = t
+    document.querySelector('output').textContent = t.toFixed(1) + ' s · ' + flow + ' m³/h'
+  }
+  function pause() { cancelAnimationFrame(handle) }
+  slider.oninput = () => { pause(); show(Number(slider.value)) }
+  document.querySelector('#pause').onclick = pause
+  document.querySelector('#play').onclick = () => {
+    pause()
+    const start = performance.now() - (Number(slider.value) % 12) * 1000
+    function tick() {
+      const t = Math.min(12, Math.floor((performance.now() - start) / 100) / 10)
+      show(t)
+      if (t < 12) handle = requestAnimationFrame(tick)
+    }
+    tick()
+  }
+  show(0)
+</script>
+</html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知识图谱怎么按名称查找实体并逐层展开邻居？用 LeaferJS 处理共享节点</title>
+<style>
+  body { margin: 5vh auto; width: 680px; background: #edf2f6; color: #18334a; font: 16px system-ui }
+  button, input { padding: 9px 14px; margin: 0 6px 12px 0; border: 0; border-radius: 8px; font: inherit }
+  button { background: #125665; color: white; cursor: pointer }
+  #stage { background: white; border-radius: 16px; overflow: hidden; height: 380px }
+  output { display: block; margin: 16px 0; font-variant-numeric: tabular-nums }
+</style>
+<input id="query" value="北港"><button id="find">查找</button>
+<div id="stage"></div>
+<output id="info"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 画布与图形 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const { Leafer, Rect, Text, Box, Line } = LeaferUI
+  const board = new Leafer({ view: $('stage'), type: 'design' })
+  function label(text, x, y, fontSize = 18, fill = '#18334a') {
+    const node = new Text({ text, x, y, fontSize, fill, hittable: false })
+    board.add(node)
+    return node
+  }
+
+  const data = {
+    p: ['北港', 40, 160, ['a', 'b']],
+    a: ['海燕', 265, 55, ['i']],
+    b: ['飞鱼', 265, 265, ['i']],
+    i: ['青岛屿', 490, 160, []]
+  }
+  const seen = new Set(), edges = new Set()
+  function draw(id) {
+    if (seen.has(id)) return
+    seen.add(id)
+    const [name, x, y, next] = data[id]
+    const card = new Rect({ x, y, width: 145, height: 56, fill: '#155b68', cornerRadius: 14 })
+    board.add(card)
+    label(name, x + 20, y + 16, 18, 'white')
+    card.on('tap', () => {
+      for (const target of next) {
+        draw(target)
+        // 已有实体仍可接收新边。
+        const key = id + '>' + target
+        if (edges.has(key)) continue
+        edges.add(key)
+        const [, tx, ty] = data[target]
+        board.add(new Line({ points: [x+72, y+28, tx+72, ty+28],
+          stroke: '#69a3af', strokeWidth: 3, zIndex: -1 }))
+      }
+      report()
+    })
+  }
+  function report() {
+    say('实体 ' + seen.size + ' · 关系 ' + edges.size)
+  }
+  $('find').onclick = () => {
+    const id = Object.keys(data).find(k => data[k][0] === $('query').value.trim())
+    if (!id) return say('未找到')
+    board.clear()
+    seen.clear()
+    edges.clear()
+    draw(id)
+    report()
+  }
+  $('find').click()
+</script>
+</html>

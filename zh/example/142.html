@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>原型按钮换行</title>
+<style>
+  body { margin: 24px; background: #edf1f6; color: #223953; font: 16px system-ui }
+  main { overflow: auto }
+  #view { width: 740px; height: 340px }
+  button { padding: 8px 14px; margin-right: 8px; cursor: pointer }
+</style>
+<p>选中白色面板，拖动右侧中点调整宽度。</p>
+<main><div id="view"></div></main>
+<button id="add">增加按钮</button>
+<button id="reset">恢复面板</button>
+<output></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库与面板尺寸编辑 -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script> <!-- @leafer-in/flow 按可用宽度自动换行 -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { editSize: 'size', rotateable: false, skewable: false, moveable: false } })
+  const panel = new U.Rect({ x: 40, y: 32, width: 540, height: 268, fill: 'white',
+    editable: true, widthRange: { min: 276, max: 650 }, heightRange: { min: 268, max: 268 } })
+  app.tree.add(panel)
+  const row = new LeaferIN.flow.Flow({ flow: 'x', flowWrap: true, gap: 12, hittable: false })
+  app.tree.add(row)
+  const names = ['保存', '预览', '分享', '导出', '复制', '归档', '历史', '设置']
+  const add = document.querySelector('#add')
+  function append() {
+    const i = row.children.length
+    const button = new U.Box({ width: 112, height: 46, fill: '#266965', cornerRadius: 8 })
+    button.add(new U.Text({ x: 14, y: 12, text: names[i], fontSize: 16, fill: 'white' }))
+    row.add(button)
+    add.disabled = row.children.length === names.length
+  }
+  function sync() {
+    // 同步可用宽度，按钮本身保持设计尺寸。
+    row.set({ x: panel.x + 20, y: panel.y + 20, width: panel.width - 40 })
+    document.querySelector('output').textContent = '面板宽度 ' + Math.round(panel.width) + ' px'
+  }
+  app.editor.on('editor.scale', sync)
+  add.onclick = append
+  function reset() {
+    app.editor.cancel()
+    panel.set({ x: 40, y: 32, width: 540, height: 268 })
+    row.removeAll()
+    for (let i = 0; i < 5; i++) append()
+    sync()
+    app.editor.select(panel)
+  }
+  document.querySelector('#reset').onclick = reset
+  reset()
+</script>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Slide pagination</title>
+<style>
+  body { margin: 24px; background: #e8edf0; font: 16px system-ui; color: #203750 }
+  main { overflow: auto }
+  button { padding: 8px 12px; margin: 12px 4px 0 0; cursor: pointer }
+</style>
+<main><div id="view"></div></main>
+<button id="base">Separate paragraphs</button>
+<button id="long">One long paragraph</button>
+<button id="prev">Previous</button>
+<button id="next">Next</button>
+<p></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core for measuring and drawing slide text -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 640, height: 360, fill: 'white' })
+  const paragraphs = [
+    'Morning rush. Both checkout stations are busy. Readers stop to find their library cards. ',
+    'Entrance signs. Ask readers to open their digital cards before joining the line. ',
+    'Access check. Ask volunteers to mark the longest queue and check space for the book cart. ',
+    'Next steps. Observe the same time next week and compare queue lengths. '
+  ]
+  const style = { width: 544, fontSize: 22, lineHeight: 34, textWrap: 'break', fill: '#203750' }
+  const probe = new U.Text(style)
+  const limit = 204, gap = 14
+  const get = id => document.getElementById(id)
+  let pages, index
+
+  function measure(text) {
+    probe.text = text
+    return probe.getBounds('box', 'local').height
+  }
+  function paginate(source) {
+    pages = [[]]
+    let used = 0
+    for (const paragraph of source) {
+      let rest = paragraph
+      while (rest) {
+        let height = measure(rest)
+        // Move paragraphs intact unless one exceeds an empty page.
+        if (used && used + gap + height > limit) {
+          pages.push([])
+          used = 0
+        }
+        let part = rest
+        if (height > limit) {
+          const chars = Array.from(rest)
+          let count = 1
+          while (count < chars.length && measure(chars.slice(0, count + 1).join('')) <= limit) {
+            count++
+          }
+          part = chars.slice(0, count).join('')
+          height = measure(part)
+        }
+        const top = used ? used + gap : 0
+        pages.at(-1).push({ text: part, top })
+        used = top + height
+        rest = rest.slice(part.length)
+      }
+    }
+    index = 0
+    show()
+  }
+
+  function show() {
+    board.removeAll()
+    board.add(new U.Text({ x: 48, y: 24, text: 'Library entrance redesign', fontSize: 30, fill: '#08796e' }))
+    for (const part of pages[index]) {
+      board.add(new U.Text({ ...style, x: 48, y: 84 + part.top, text: part.text }))
+    }
+    board.add(new U.Text({ x: 48, y: 310, text: (index + 1) + ' / ' + pages.length,
+      fontSize: 18, fill: '#08796e' }))
+    get('prev').disabled = index === 0
+    get('next').disabled = index === pages.length - 1
+    document.querySelector('p').textContent = 'Body blocks on this slide ' + pages[index].length
+  }
+  get('base').onclick = () => paginate(paragraphs)
+  get('long').onclick = () => paginate([paragraphs.join('').repeat(2)])
+  get('prev').onclick = () => { index--; show() }
+  get('next').onclick = () => { index++; show() }
+  paginate(paragraphs)
+</script>
+</html>

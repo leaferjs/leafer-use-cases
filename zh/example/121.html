@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>组件功率热力图</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; background: #102339; color: #f0f5fa }
+  main { overflow: auto }
+  button { padding: 8px 12px; margin-right: 6px; cursor: pointer }
+  span { display: inline-block; margin: 0 12px 12px 0; border-bottom: 5px solid; padding: 5px }
+</style>
+<h2>东区阵列 · 模拟功率</h2>
+<div id="legend"></div>
+<main><div id="view"></div></main>
+<button id="edge">P06 升至 200 W</button>
+<button id="lost">P06 缺测</button>
+<button id="zero">P06 回报 0 W</button>
+<button id="labels">切换数值</button>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，分组绘制色块和读数 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 600, height: 290 })
+  const bands = [
+    { min: 0, color: '#9ecbee' },
+    { min: 100, color: '#65cdbf' },
+    { min: 200, color: '#f5da74' },
+    { min: 300, color: '#ff996c' }
+  ]
+  const missing = '#a6aeba'
+  function legend(text, color) {
+    const tag = document.createElement('span')
+    tag.textContent = text
+    tag.style.borderColor = color
+    document.querySelector('#legend').append(tag)
+  }
+  bands.forEach(({ min, color }, i) => {
+    const upper = bands[i + 1]
+    legend(upper ? min + '–<' + upper.min + ' W' : '≥' + min + ' W', color)
+  })
+  legend('缺测', missing)
+
+  const colors = new U.Group()
+  const labels = new U.Group()
+  board.add(colors)
+  board.add(labels)
+  const cells = new Map()
+  function update(id, watts) {
+    const cell = cells.get(id)
+    if (!cell) return
+    // 按下限从高到低匹配，零瓦仍是有效样本。
+    const band = Number.isFinite(watts) && watts >= 0
+      ? bands.slice().reverse().find(b => watts >= b.min) : null
+    cell.rect.fill = band ? band.color : missing
+    cell.value.text = band ? watts + ' W' : '—'
+  }
+
+  const readings = [90, 130, 210, 330, 0, 199, 225, 298, 86, 123, null, 318]
+  readings.forEach((watts, i) => {
+    const id = 'P' + String(i + 1).padStart(2, '0')
+    const x = i % 4 * 150, y = Math.floor(i / 4) * 96
+    const rect = new U.Rect({ x, y, width: 140, height: 86, cornerRadius: 8 })
+    const value = new U.Text({ x: x + 12, y: y + 36, fontSize: 23, fill: '#122c42' })
+    colors.add(rect)
+    colors.add(new U.Text({ x: x + 12, y: y + 8, text: id, fontSize: 15, fill: '#122c42' }))
+    labels.add(value)
+    cells.set(id, { rect, value })
+    update(id, watts)
+  })
+  document.querySelector('#edge').onclick = () => update('P06', 200)
+  document.querySelector('#lost').onclick = () => update('P06', null)
+  document.querySelector('#zero').onclick = () => update('P06', 0)
+  document.querySelector('#labels').onclick = () => { labels.visible = !labels.visible }
+</script>
+</html>

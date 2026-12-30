@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Weekend market · Proof</title>
+<style>
+  body { margin:24px; background:#eceee7; color:#204c41; font:16px sans-serif }
+  button { padding:8px 14px; margin-bottom:12px }
+  #view { width:420px; background:#fffdf4 }
+</style>
+<button id="long">Use longer heading</button>
+<button id="large">Enlarge all subheads</button>
+<button id="reset">Reset</button>
+<div id="view"></div>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core and text measurement -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script> <!-- Flow vertical layout -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 420, height: 500 })
+  const column = new LeaferIN.flow.Flow({ x: 30, y: 30, flow: 'y', gap: 16 })
+  board.add(column)
+
+  // Mock ordered model output. The template supplies the styles.
+  const blocks = [
+    ['title', 'River Market'],
+    ['section', 'AM · Book swap'],
+    ['body', 'Bring a book to the north gate for a token.'],
+    ['section', 'PM · Woodwork'],
+    ['body', 'Pick up a kit at the white tent by the river.']
+  ]
+  const nodes = blocks.map(() => {
+    const node = new U.Text({ width: 360, textWrap: 'normal', fill: '#164d40' })
+    column.add(node)
+    return node
+  })
+  let expanded = false
+  let large = false
+
+  function render() {
+    const scale = { title: [36, 50], section: large ? [28, 42] : [22, 32], body: [16, 26] }
+    blocks.forEach(([role, copy], i) => {
+      const [fontSize, lineHeight] = scale[role]
+      const text = expanded && i === 1 ? 'AM · Swap books and stories by the river' : copy
+      nodes[i].set({ text, fontSize, lineHeight, fontWeight: role === 'body' ? 400 : 700 })
+    })
+    // Measure after layout and leave 30 pixels at each end.
+    board.height = Math.ceil(column.getBounds('box', 'local').height) + 60
+  }
+  document.querySelector('#long').onclick = () => { expanded = true; render() }
+  document.querySelector('#large').onclick = () => { large = true; render() }
+  document.querySelector('#reset').onclick = () => { expanded = large = false; render() }
+  render()
+</script>
+</html>

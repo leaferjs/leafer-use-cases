@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>分镜角色参考图</title>
+<style>
+  body { margin: 24px; background: #192037; color: white; font: 16px system-ui }
+  main { overflow: auto }
+  button { padding: 8px 14px; margin-right: 8px; cursor: pointer }
+</style>
+<p>点选一个或多个镜头，再选择定妆照。</p>
+<main><div id="view"></div></main>
+<button id="amber">分配琥珀外套</button>
+<button id="blue">分配蓝色外套</button>
+<button id="clear">解除引用</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供图片、容器和点击事件 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: "view", width: 690, height: 234 })
+  function portrait(color) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="124" height="124">
+      <rect width="124" height="124" rx="16" fill="#eee7da"/>
+      <circle cx="62" cy="48" r="37" fill="#33273a"/>
+      <circle cx="62" cy="53" r="28" fill="#f3b08d"/>
+      <path d="M32 51Q34 6 80 25L94 49Q66 45 57 33Q49 46 32 51" fill="#33273a"/>
+      <path d="M14 124Q18 82 62 82Q106 82 110 124" fill="${color}"/>
+      <path d="M50 52v6M74 52v6" stroke="#33273a" stroke-width="4"/>
+    </svg>`
+    return 'data:image/svg+xml,' + encodeURIComponent(svg)
+  }
+  const assets = { amber: portrait('#dc803b'), blue: portrait('#4775bf') }
+  const selected = new Set()
+  const shots = new Map()
+  const log = document.querySelector('pre')
+
+  function refresh() {
+    const lines = []
+    for (const [id, shot] of shots) {
+      shot.box.stroke = selected.has(id) ? '#82ffe1' : '#425273'
+      lines.push(id + '  ' + (shot.ref || '未分配'))
+    }
+    log.textContent = '已选 ' + selected.size + '\n' + lines.join('\n')
+  }
+
+  for (const [i, id] of ['S01', 'S02', 'S03'].entries()) {
+    const box = new U.Box({ x: 10 + i * 230, y: 10, width: 210, height: 206,
+      fill: '#293650', cornerRadius: 14, strokeWidth: 3, hitChildren: false })
+    box.add(new U.Text({ x: 42, y: 14, text: id, fill: 'white', fontSize: 18 }))
+    board.add(box)
+    shots.set(id, { box, ref: null, image: null })
+    // 点击图片和边框都切换同一个镜头 ID。
+    box.on('tap', () => {
+      if (selected.has(id)) selected.delete(id)
+      else selected.add(id)
+      refresh()
+    })
+  }
+
+  function assign(ref) {
+    if (!selected.size) {
+      log.textContent = '请先选择镜头'
+      return
+    }
+    for (const id of selected) {
+      const shot = shots.get(id)
+      if (shot.image) shot.image.remove()
+      shot.ref = ref
+      // 每个镜头创建独立的图片元素，共享素材地址。
+      shot.image = ref ? new U.Image({ x: 42, y: 54, width: 124, height: 124,
+        url: assets[ref] }) : null
+      if (shot.image) shot.box.add(shot.image)
+    }
+    selected.clear()
+    refresh()
+  }
+  document.querySelector('#amber').onclick = () => assign('amber')
+  document.querySelector('#blue').onclick = () => assign('blue')
+  document.querySelector('#clear').onclick = () => assign(null)
+  refresh()
+</script>
+</html>
+

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arrange color, type, and photo direction on an AI brand moodboard</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">Move photo card first</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and graphics editor -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script> <!-- @leafer-in/flow lays out editable cards -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new U.App({ view: $("stage"), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const flow = add(new LeaferIN.flow.Flow({x:26,y:75,flow:'x',gap:14}))
+  function card(title) {
+    const group = add(new U.Group(),flow)
+    rect(0,0,192,220,P,{cornerRadius:12},group)
+    label(title,14,16,{},group)
+    return group
+  }
+  const colors = card('Palette')
+  ;['#302820','#a15b42','#e9c9a6'].forEach((fill,i)=>rect(14+i*56,72,52,96,fill,{},colors))
+  const type = card('Type')
+  label('Morrow',20,83,{editable:true,hittable:true,fontSize:35,fontFamily:'Georgia'},type)
+  const photo = card('Photo direction')
+  rect(14,60,164,132,'#6c5b4f',{},photo)
+  dot(112,121,38,'#edcd9f',{},photo)
+  dot(112,121,24,'#73442d',{},photo)
+  $('b0').onclick=()=>{
+    // Change card order without resetting the specimen.
+    photo.remove()
+    flow.addAt(photo,0)
+    say('Photo direction is first')
+  }
+</script>
+</html>

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>分镜样片预览</title>
+<style>
+  body { margin:24px; background:#162334; color:white; font:16px sans-serif }
+  #view { width:664px; height:220px }
+</style>
+<p>将鼠标停在分镜上，移开后恢复封面。</p>
+<div id="view"></div>
+<output>正在生成两段静音样片</output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，绘制封面和命中区 -->
+<script src="https://unpkg.com/@leafer-in/video@2.3.6/dist/video.min.js"></script> <!-- video 在画布内播放样片 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 664, height: 220 })
+  const statusLine = document.querySelector('output')
+  const clips = []
+  const names = ['01 · 日出', '02 · 日落']
+  // 录制两段方向相反的无声 WebM，代替远端样片
+  async function record(i) {
+    const canvas = document.createElement('canvas')
+    canvas.width = 320
+    canvas.height = 180
+    const ctx = canvas.getContext('2d')
+    const stream = canvas.captureStream(15)
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' })
+    const parts = []
+    recorder.ondataavailable = e => parts.push(e.data)
+    const done = new Promise(resolve => recorder.onstop = resolve)
+    recorder.start()
+    for (let frame = 0; frame < 30; frame++) {
+      ctx.fillStyle = i ? '#934963' : '#296382'
+      ctx.fillRect(0, 0, 320, 180)
+      ctx.fillStyle = '#ffd57d'
+      ctx.beginPath()
+      ctx.arc(160, i ? 28 + frame * 4 : 144 - frame * 4, 24, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#102434'
+      ctx.fillRect(0, 142, 320, 38)
+      await new Promise(resolve => setTimeout(resolve, 67))
+    }
+    recorder.stop()
+    await done
+    stream.getTracks().forEach(t => t.stop())
+    return URL.createObjectURL(new Blob(parts, { type: 'video/webm' }))
+  }
+  function mount(url, i) {
+    const x = i * 344
+    const cover = new U.Rect({ x, width: 320, height: 180, fill: '#32475d' })
+    board.add(cover)
+    board.add(new U.Text({ x: x + 140, y: 64, text: '0' + (i + 1), fontSize: 40, fill: 'white' }))
+    const clip = new LeaferIN.video.Video({ x, url, width: 320, height: 180 })
+    clips.push(clip)
+    board.add(clip)
+    board.add(new U.Text({ x, y: 188, text: names[i], fontSize: 16, fill: 'white' }))
+    // 顶层透明区域始终接收指针，切换视频不会改变命中对象
+    const hit = new U.Rect({ x, width: 320, height: 180, fill: 'transparent' })
+    board.add(hit)
+    clip.once(U.ImageEvent.LOADED, () => {
+      clip.pause()
+      clip.volume = 0
+      clip.visible = false
+      if (clips.every(v => v.ready)) statusLine.textContent = '样片已就绪'
+    })
+    hit.on('pointer.enter', () => {
+      if (!clip.ready) return
+      clip.currentTime = 0
+      clip.visible = true
+      clip.play()
+      statusLine.textContent = names[i]
+    })
+    hit.on('pointer.leave', () => {
+      if (!clip.ready) return
+      clip.pause()
+      clip.visible = false
+      statusLine.textContent = '显示封面'
+    })
+  }
+  Promise.all([record(0), record(1)]).then(urls => urls.forEach(mount))
+    .catch(() => { statusLine.textContent = '请使用支持 WebM 录制的桌面 Chrome' })
+</script>
+</html>

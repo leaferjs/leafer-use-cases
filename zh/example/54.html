@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>储能电站监控如何逐层查看舱、簇和模组？用 LeaferJS 保留告警路径</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">返回上层</button>
+<button id="b1">回到全站</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 画布与图形 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const board = new U.Leafer({ view: $('stage') })
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  const pair = fn => [1, 2].map(fn)
+  const root = { id: '全站', children: pair(c => ({
+    id: 'C' + c, children: pair(r => ({
+      id: 'R' + r, children: pair(m => ({
+        id: 'M' + m, alarm: c === 2 && r === 2 && m === 1
+      }))
+    }))
+  })) }
+  const path = [root]
+  const panel = new U.Group()
+  board.add(panel)
+  function count(node) {
+    // 只让叶节点贡献一次计数。
+    if (!node.children) return Number(node.alarm)
+    return node.children.reduce((sum, child) => sum + count(child), 0)
+  }
+  function render() {
+    panel.clear()
+    const node = path.at(-1)
+    label(path.map(n => n.id).join(' / '), 40, 40, panel)
+    const caption = '告警 '
+    say(caption + count(node))
+    if (!node.children) {
+      label(node.id + ' · ' + caption + count(node), 40, 150, panel)
+      return
+    }
+    node.children.forEach((child, i) => {
+      const x = 40 + 300 * i
+      const card = rect(x, 100, 270, 175, count(child) ? gold : '#b5e5dc',
+        { cornerRadius: 14 }, panel)
+      label(child.id, x + 24, 130, panel)
+      label(caption + count(child), x + 24, 206, panel)
+      card.on('tap', () => { path.push(child); render() })
+    })
+  }
+  $('b0').onclick = () => { if (path.length > 1) path.pop(); render() }
+  $('b1').onclick = () => { path.length = 1; render() }
+  render()
+</script>
+</html>

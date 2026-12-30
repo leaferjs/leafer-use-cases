@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>按代次排列改图版本</title>
+<style>
+  body { margin: 24px; background: #eceae5; color: #273047; font: 16px system-ui }
+  main { overflow: auto }
+  button { padding: 8px 12px; margin: 12px 4px 0 0; cursor: pointer }
+</style>
+<h2>包装改稿 · 版本树</h2>
+<main><div id="view"></div></main>
+<button id="late">接收迟到的 B</button>
+<button id="child">接收 B1</button>
+<button id="reset">重置</button>
+<p></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，绘制版本卡片与连线 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 700, height: 416 })
+  const records = new Map()
+  const statusLine = document.querySelector('p')
+  const original = { id: 'R', parent: null, slot: 0, color: '#d6b790' }
+  const late = { id: 'B', parent: 'R', slot: 1, color: '#9dccb8' }
+  const child = { id: 'B1', parent: 'B', slot: 1, color: '#62a593' }
+
+  function receive(item) {
+    if (records.has(item.id)) {
+      statusLine.textContent = '忽略重复版本 ' + item.id
+      return
+    }
+    const parent = records.get(item.parent)
+    if (item.parent && !parent) {
+      statusLine.textContent = '缺少父版本，请稍后重试：' + item.parent
+      return
+    }
+    // 列由父链决定，行号由提交任务时的代内排位决定。
+    const depth = parent ? parent.depth + 1 : 0
+    const x = 16 + depth * 234
+    const y = 48 + item.slot * 122
+    records.set(item.id, { ...item, x, y, depth })
+    if (parent) {
+      board.add(new U.Line({ points: [parent.x + 170, parent.y + 50, x, y + 50],
+        stroke: '#8390a7', strokeWidth: 2 }))
+    }
+    const box = new U.Box({ x, y, width: 170, height: 100, fill: 'white', cornerRadius: 12 })
+    box.add(new U.Rect({ x: 12, y: 12, width: 78, height: 76, fill: item.color, cornerRadius: 6 }))
+    box.add(new U.Ellipse({ x: 32, y: 30, width: 38, height: 38, fill: '#fff6da' }))
+    box.add(new U.Text({ x: 106, y: 34, text: item.id, fontSize: 22, fill: '#273047' }))
+    board.add(box)
+    statusLine.textContent = '版本数 ' + records.size
+  }
+
+  function reset() {
+    records.clear()
+    board.removeAll()
+    ;['原稿', '第一代', '第二代'].forEach((text, i) => {
+      board.add(new U.Text({ x: 16 + i * 234, y: 10, text, fontSize: 16, fill: '#273047' }))
+    })
+    // B 尚未完成，仍为它保留第一代的第二行。
+    receive(original)
+    receive({ id: 'A', parent: 'R', slot: 0, color: '#ea9974' })
+    receive({ id: 'C', parent: 'R', slot: 2, color: '#a7a3d7' })
+    receive({ id: 'A1', parent: 'A', slot: 0, color: '#d96754' })
+  }
+  document.querySelector('#late').onclick = () => receive(late)
+  document.querySelector('#child').onclick = () => receive(child)
+  document.querySelector('#reset').onclick = reset
+  reset()
+</script>
+</html>

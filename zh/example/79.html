@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轨道交通线路图怎么把线段吸附到水平、竖直和 45°？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">恢复初始线段</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库与图形编辑器 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new U.App({ view: $("stage"), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const path = (data, extra = {}, parent = board) =>
+      add(new U.Path({ path: data, ...extra }), parent)
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
+  const say = value => $("status").textContent = value
+
+  const route=path('',{stroke:G,strokeWidth:8,hittable:false})
+  dot(80,176,10,'white',{stroke:G,strokeWidth:4})
+  dot(296,176,12,'white',{stroke:R,strokeWidth:4})
+  const station=dot(0,0,10,G,{hittable:false})
+  const handle=dot(439,116,10,'#8795a0',{editable:'single',editConfig:{rotateable:false,resizeable:false}})
+  label('换乘站',270,204)
+  function update(){
+    const dx=handle.x-296,dy=handle.y-176
+    const step=Math.round(Math.atan2(dy,dx)/(Math.PI/4))
+    // 先约束方向，再根据步长重建几何。
+    const angle=step*Math.PI/4,l=clamp(Math.hypot(dx,dy),36,158)
+    const x=296+Math.cos(angle)*l,y=176+Math.sin(angle)*l
+    station.set({x,y})
+    route.path='M80 176 H296 L'+x+' '+y
+    say('方向 '+step*45+'°')
+  }
+  app.editor.on(U.EditorMoveEvent.MOVE,update)
+  $('b0').onclick=()=>{handle.set({x:439,y:116});update()}
+  update()
+</script>
+</html>

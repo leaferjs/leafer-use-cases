@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在线 Logo 设计器如何拼合字母标志？用 LeaferJS 路径搭一个 A</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">分色</button>
+<button id="b1">恢复横杠</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库含编辑器 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const app = new U.App({
+    view: $('stage'), tree: {}, sky: {},
+    editor: { rotateable: false, skewable: false, flipable: false, resizeable: false }
+  })
+  const board = app.tree
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  const stems = [
+    'M0 220 L82 0 L118 0 L44 220 Z',
+    'M102 0 L138 0 L220 220 L176 220 Z'
+  ]
+  const home = { x: 52, y: 130 }
+  function letter(x, editable) {
+    const group = new U.Group({ x, y: 66 })
+    board.add(group)
+    for (const path of stems) group.add(new U.Path({ path, fill: ink, hittable: false }))
+    // 横杠保留独立原点，方便复位。
+    const bar = new U.Path({
+      ...home, path: 'M0 0 L116 0 L116 30 L0 30 Z', fill: ink, editable
+    })
+    group.add(bar)
+    return bar
+  }
+  letter(55, false)
+  const bar = letter(385, true)
+  label('原稿', 122, 318)
+  label('可编辑', 460, 318)
+  $('b0').onclick = () => bar.fill = bar.fill === ink ? gold : ink
+  $('b1').onclick = () => { app.editor.cancel(); bar.set(home); bar.fill = ink }
+</script>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machine State Message Preview</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eff3f3; color: #21393d; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 550px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #e0ebeb }
+  #stage { width: 550px; height: 212px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>Machine State Message Preview</h1>
+  <div class="controls">
+    <button id="next">Send next message</button>
+    <button id="old">Resend old message</button>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script>
+  const { Leafer: LeaferCanvas, Box, Text, Ellipse } = LeaferUI
+  const board = new LeaferCanvas({ view: document.querySelector('#stage'), type: 'design' })
+  const status = document.querySelector('#status')
+  const styles = new Map([
+    ['run', { label: 'Running', fill: '#227a61' }],
+    ['idle', { label: 'Idle', fill: '#667f8d' }],
+    ['fault', { label: 'Alarm', fill: '#ae523f' }]
+  ])
+
+  function addMachine(id, x, initial) {
+    const card = new Box({ x, y: 53, width: 224, height: 106,
+      cornerRadius: 9, fill: '#fbfefe', stroke: '#7a9699', strokeWidth: 2 })
+    const lamp = new Ellipse({ x: 15, y: 60, width: 14, height: 14, fill: styles.get(initial).fill })
+    const label = new Text({ x: 40, y: 56, text: styles.get(initial).label, fontSize: 17, fill: '#21393d' })
+    card.add(new Text({ x: 15, y: 18, text: id, fontSize: 20, fill: '#21393d' }))
+    card.add(lamp)
+    card.add(label)
+    board.add(card)
+    return [id, { seq: 1, lamp, label }]
+  }
+
+  const machines = new Map([addMachine('M-01', 31, 'run'), addMachine('M-02', 295, 'idle')])
+  const stream = new EventTarget()
+  let sequence = 1
+  status.textContent = 'Showing the sample snapshot.'
+
+  function onMessage(event) {
+    let data
+    try { data = JSON.parse(event.data) }
+    catch {
+      status.textContent = 'Invalid message.'
+      return
+    }
+    const machine = machines.get(data?.machineId)
+    const style = styles.get(data?.state)
+    if (!machine || !style || !Number.isSafeInteger(data?.seq) || data.seq < 1) {
+      status.textContent = 'Invalid message.'
+      return
+    }
+
+    // Reject stale sequences per device and update only the target machine.
+    if (data.seq <= machine.seq) {
+      status.textContent = 'Ignored older message · ' + data.machineId + ' #' + data.seq
+      return
+    }
+    machine.seq = data.seq
+    machine.lamp.fill = style.fill
+    machine.label.text = style.label
+    status.textContent = 'Updated · ' + data.machineId + ' #' + data.seq
+  }
+
+  // Use a local MessageEvent to simulate a WebSocket message.
+  stream.addEventListener('message', onMessage)
+  function publish(data) {
+    stream.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(data) }))
+  }
+
+  document.querySelector('#next').onclick = () => {
+    sequence += 1
+    publish({ machineId: 'M-02', seq: sequence, state: sequence % 2 === 0 ? 'fault' : 'run' })
+  }
+  document.querySelector('#old').onclick = () => publish({ machineId: 'M-02', seq: 1, state: 'idle' })
+</script>
+</html>

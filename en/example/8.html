@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order Follow-Up Workflow</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eef4f5; color: #1a3a42; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 570px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #dcebed }
+  #stage { width: 570px; height: 274px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>Order Follow-Up Workflow</h1>
+  <div class="controls">
+    <label for="quantity">Requested quantity</label>
+    <input id="quantity" type="number" min="1" max="99" step="1" value="2">
+    <button id="run">Run workflow</button>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script> <!-- @leafer-in/linker linker plugin for binding edges to nodes -->
+<script>
+  const { Leafer: LeaferCanvas, Box, Text } = LeaferUI
+  const { Linker } = LeaferIN.linker
+  const app = new LeaferCanvas({ view: document.querySelector('#stage'), type: 'design' })
+  const status = document.querySelector('#status')
+  const quantity = document.querySelector('#quantity')
+  const mockStock = 3
+  status.textContent = 'The mock inventory has 3 units.'
+
+  const nodes = {
+    lookup: { x: 24, y: 106, title: 'Check stock' },
+    enough: { x: 200, y: 106, title: 'Enough stock?' },
+    quote: { x: 390, y: 50, title: 'Draft a quote' },
+    restock: { x: 390, y: 164, title: 'Draft restock note' }
+  }
+
+  // The from and to fields belong to the workflow. The canvas edges use that same data.
+  const edges = [
+    { from: 'lookup', to: 'enough' },
+    { from: 'enough', to: 'quote', when: true },
+    { from: 'enough', to: 'restock', when: false }
+  ]
+  const shapes = new Map(Object.entries(nodes).map(([id, node]) => {
+    const box = new Box({ id, x: node.x, y: node.y, width: 150, height: 54,
+      cornerRadius: 8, fill: '#f7fbfa', stroke: '#668f98', strokeWidth: 2,
+      draggable: true, hitChildren: false })
+    box.add(new Text({ x: 6, y: 17, width: 138, textAlign: 'center',
+      text: node.title, fontSize: 15, fill: '#1a3a42' }))
+    return [id, box]
+  }))
+  const links = edges.map(edge => {
+    // Bind both node instances so the endpoints follow when nodes move.
+    const link = new Linker({ startPoint: { id: shapes.get(edge.from), point: 'right' },
+      endPoint: { id: shapes.get(edge.to), point: 'left' },
+      lineType: 'curve', stroke: '#668f98', strokeWidth: 2 })
+    app.add(link)
+    return link
+  })
+  shapes.forEach(box => app.add(box))
+
+  const tools = {
+    lookup: () => mockStock,
+    quote: count => ({ type: 'quote-draft', count }),
+    restock: count => ({ type: 'restock-draft', count })
+  }
+
+  document.querySelector('#run').onclick = () => {
+    const count = quantity.valueAsNumber
+    if (!Number.isInteger(count) || count < 1 || count > 99) {
+      status.textContent = 'Enter a whole number from 1 to 99.'
+      return
+    }
+    // Execute only the chosen branch. Both outputs are in-memory drafts.
+    const available = tools.lookup()
+    const first = edges.find(edge => edge.from === 'lookup')
+    const decision = first.to
+    const branch = edges.find(edge => edge.from === decision && edge.when === (available >= count))
+    const result = tools[branch.to](count)
+    links.forEach((link, i) => {
+      const active = edges[i] === first || edges[i] === branch
+      link.set({ stroke: active ? '#067c66' : '#668f98', strokeWidth: active ? 4 : 2 })
+    })
+    status.textContent = 'Execution path · ' + [first.from, decision, branch.to]
+      .map(id => nodes[id].title).join(' → ') + ' · '
+      + (result.type === 'quote-draft' ? 'Stock available' : 'Stock too low')
+  }
+</script>
+</html>

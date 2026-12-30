@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原图蒙版画笔</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #f5edf3; color: #443249; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 510px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #e6dae7 }
+  #stage { width: 510px; height: 332px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+  #stage { touch-action: none; cursor: crosshair }
+  #mask { width: 112px; height: 72px; border: 1px solid #8c768f }
+</style>
+<main>
+  <h1>原图蒙版画笔</h1>
+  <div class="controls">
+    <label>图像缩放 <select id="zoom"><option value="1">100%</option><option value="2">200%</option></select></label>
+    <button id="clear">清空蒙版</button>
+    <button id="download">下载蒙版 PNG</button>
+    <canvas id="mask" width="224" height="144" aria-label="原图蒙版预览"></canvas>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布与场景元素 -->
+<script>
+  const { Leafer: LeaferCanvas, Frame, Group, Rect, Ellipse, Line } = LeaferUI
+  const stage = document.querySelector('#stage')
+  const board = new LeaferCanvas({ view: stage, type: 'design' })
+  const mask = document.querySelector('#mask')
+  const brush = mask.getContext('2d')
+  const status = document.querySelector('#status')
+  const radius = 8
+  const tint = '#dc559d'
+  const picture = new Frame({ x: 28, y: 20, width: mask.width, height: mask.height, fill: '#e5cba9' })
+  picture.add(new Rect({ y: 88, width: 224, height: 56, fill: '#8c9d83' }))
+  picture.add(new Ellipse({ x: 94, y: 46, width: 36, height: 36, fill: '#bf745d' }))
+  const ink = new Group()
+  picture.add(ink)
+  board.add(picture)
+
+  let stroke
+  function clear() {
+    ink.removeAll()
+    brush.fillStyle = '#000'
+    brush.fillRect(0, 0, mask.width, mask.height)
+    status.textContent = '在画面上涂抹。白色表示待重绘区域。'
+  }
+
+  // 浏览器坐标先转世界坐标，再进入图像的内部坐标。
+  function imagePoint(event) {
+    return picture.getInnerPoint(board.getWorldPointByClient(event))
+  }
+
+  function report(point) {
+    status.textContent = '原图坐标 (' + Math.round(point.x) + ', ' + Math.round(point.y) + ')'
+  }
+
+  stage.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return
+    const point = imagePoint(event)
+    if (point.x < 0 || point.y < 0 || point.x >= mask.width || point.y >= mask.height) return
+    stage.setPointerCapture(event.pointerId)
+    const line = new Line({ points: [point], stroke: tint, strokeWidth: radius * 2,
+      strokeCap: 'round', strokeJoin: 'round', visible: false })
+    ink.add(new Ellipse({ x: point.x - radius, y: point.y - radius, width: radius * 2,
+      height: radius * 2, fill: tint }))
+    ink.add(line)
+    stroke = { id: event.pointerId, points: [point], line }
+    brush.fillStyle = '#fff'
+    brush.beginPath()
+    brush.arc(point.x, point.y, radius, 0, Math.PI * 2)
+    brush.fill()
+    report(point)
+  })
+
+  stage.addEventListener('pointermove', event => {
+    if (!stroke || stroke.id !== event.pointerId) return
+    const point = imagePoint(event)
+    const previous = stroke.points.at(-1)
+    // 画面和原尺寸蒙版共享同一笔迹坐标。
+    stroke.points.push(point)
+    stroke.line.set({ points: stroke.points.slice(), visible: true })
+    brush.strokeStyle = '#fff'
+    brush.lineWidth = radius * 2
+    brush.lineCap = 'round'
+    brush.beginPath()
+    brush.moveTo(previous.x, previous.y)
+    brush.lineTo(point.x, point.y)
+    brush.stroke()
+    report(point)
+  })
+
+  stage.addEventListener('lostpointercapture', event => {
+    if (stroke?.id === event.pointerId) stroke = null
+  })
+  document.querySelector('#zoom').onchange = event => {
+    picture.scaleX = picture.scaleY = Number(event.target.value)
+  }
+  document.querySelector('#clear').onclick = clear
+  document.querySelector('#download').onclick = () => {
+    const link = document.createElement('a')
+    link.href = mask.toDataURL('image/png')
+    link.download = 'mask.png'
+    link.click()
+  }
+  clear()
+</script>
+</html>

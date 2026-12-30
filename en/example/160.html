@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>2D camera · Eye anchor</title>
+<style>
+  body { margin:24px; color:#22324a; font:16px sans-serif }
+  #view { width:640px; height:360px }
+  button { padding:8px 14px; margin:12px 6px 0 0 }
+  input { width:210px; vertical-align:middle }
+</style>
+<p>Drag the white ring to pick an anchor or preview the push-in.</p>
+<div id="view"></div>
+<button id="play">Push in</button><button id="reset">Reset</button>
+<input id="scale" type="range" min="1" max="3" step="0.01" value="1" aria-label="Camera scale">
+<p><output></output></p>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and anchor editing tools -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const scene = new U.Group()
+  app.tree.add(scene)
+  const ink = '#222944'
+  scene.add(new U.Rect({ width: 640, height: 360, fill: '#8fc9c0' }))
+  scene.add(new U.Ellipse({ x: 420, y: 36, width: 146, height: 146, fill: '#ffe29a' }))
+  scene.add(new U.Rect({ x: 66, y: 270, width: 340, height: 220, cornerRadius: 96, fill: '#c74c36' }))
+  scene.add(new U.Rect({ x: 102, y: 12, width: 268, height: 266, cornerRadius: 108, fill: ink }))
+  scene.add(new U.Rect({ x: 126, y: 78, width: 220, height: 216, cornerRadius: 94, fill: '#ffcb95' }))
+  scene.add(new U.Path({ path: 'M124 148 L112 67 L299 40 L353 151 L283 91 L204 137 L206 98 Z', fill: ink }))
+  for (const x of [190, 282]) {
+    scene.add(new U.Ellipse({ x: x - 10, y: 151, width: 20, height: 28, fill: ink }))
+  }
+  scene.add(new U.Path({ path: 'M210 224 Q236 248 262 224', stroke: ink, strokeWidth: 6 }))
+  // Keep the ring outside the scene so its diameter stays fixed.
+  const marker = new U.Ellipse({ x: 166, y: 141, width: 48, height: 48,
+    fill: '#ffffff18', stroke: 'white', strokeWidth: 3, editable: true })
+  app.tree.add(marker)
+  const slider = document.querySelector('#scale')
+  let anchor = { x: 190, y: 165 }
+  let frame
+  function target() { return { x: marker.x + 24, y: marker.y + 24 } }
+  function show(k) {
+    const p = target()
+    scene.set({ scaleX: k, scaleY: k, x: p.x - k * anchor.x, y: p.y - k * anchor.y })
+    const actual = scene.getWorldPoint(anchor)
+    const error = Math.hypot(actual.x - p.x, actual.y - p.y)
+    slider.value = k
+    document.querySelector('output').textContent = k.toFixed(2) + '× · Error ' + error.toFixed(4) + ' px'
+  }
+  function stop() { cancelAnimationFrame(frame) }
+  app.editor.on('editor.move', () => {
+    stop()
+    marker.x = Math.max(0, Math.min(592, marker.x))
+    marker.y = Math.max(0, Math.min(312, marker.y))
+    // Map the new anchor back into the scene at the current scale.
+    anchor = scene.getInnerPoint(target())
+    show(scene.scaleX)
+  })
+  slider.oninput = () => { stop(); app.editor.cancel(); show(+slider.value) }
+  document.querySelector('#play').onclick = () => {
+    stop()
+    app.editor.cancel()
+    const start = performance.now()
+    const from = scene.scaleX
+    function tick() {
+      const t = Math.min(1, (performance.now() - start) / 2000)
+      show(from + (3 - from) * t * t * (3 - 2 * t))
+      if (t < 1) frame = requestAnimationFrame(tick)
+    }
+    tick()
+  }
+  document.querySelector('#reset').onclick = () => {
+    stop()
+    app.editor.cancel()
+    marker.set({ x: 166, y: 141 })
+    anchor = { x: 190, y: 165 }
+    show(1)
+  }
+  show(1)
+</script>
+</html>

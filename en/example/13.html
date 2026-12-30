@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draw a Room Outline</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #f4f0e9; color: #423629; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 514px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #eae1d3 }
+  #stage { width: 514px; height: 312px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>Draw a Room Outline</h1>
+  <div class="controls">
+    <button id="reset">Clear outline</button>
+    <span>Click to add corners. Move near the first point to close.</span>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script>
+  const { Leafer: LeaferCanvas, Path, Ellipse } = LeaferUI
+  const stage = document.querySelector('#stage')
+  const status = document.querySelector('#status')
+  const board = new LeaferCanvas({ view: stage, type: 'design' })
+  const wall = new Path({ stroke: '#57432f', strokeWidth: 7, strokeJoin: 'round', visible: false })
+  const preview = new Path({ stroke: '#9f7952', strokeWidth: 3, dashPattern: [6, 5], visible: false })
+  const origin = new Ellipse({ width: 14, height: 14, around: 'center', fill: '#b87e4d', visible: false })
+  for (const element of [wall, preview, origin]) board.add(element)
+
+  const corners = []
+  let closed = false
+  status.textContent = 'Click to place the first point.'
+
+  function distance(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y)
+  }
+
+  // Use the same snap rule for preview and commit so the highlight matches the actual endpoint.
+  function pick(event) {
+    const point = board.getWorldPointByClient(event)
+    const snapped = corners.length >= 3 && distance(point, corners[0]) <= 14
+    return { point: snapped ? corners[0] : point, snapped }
+  }
+
+  stage.addEventListener('pointermove', event => {
+    if (!corners.length || closed) return
+    const { point, snapped } = pick(event)
+    const last = corners.at(-1)
+    preview.set({ visible: true, path: 'M ' + last.x + ' ' + last.y + ' L ' + point.x + ' ' + point.y })
+    origin.fill = snapped ? '#317259' : '#b87e4d'
+    status.textContent = snapped ? 'Snapped to the start. Click to close.' : 'Corner recorded. Click to add the next one.'
+  })
+  stage.addEventListener('pointerleave', () => {
+    preview.visible = false
+    if (!closed && corners.length) {
+      origin.fill = '#b87e4d'
+      status.textContent = 'Corner recorded. Click to add the next one.'
+    }
+  })
+
+  stage.addEventListener('click', event => {
+    if (closed) return
+    const { point, snapped } = pick(event)
+    if (snapped) closed = true
+    else {
+      if (corners.length && distance(point, corners.at(-1)) < 4) return
+      corners.push(point)
+    }
+    origin.set({ x: corners[0].x, y: corners[0].y, visible: true,
+      fill: closed ? '#317259' : '#b87e4d' })
+    // Close the path without storing a duplicate first corner.
+    const path = corners.map(({ x, y }, index) => (index ? 'L ' : 'M ') + x + ' ' + y).join(' ')
+    wall.set({ path: path + (closed ? ' Z' : ''), visible: corners.length > 1 })
+    preview.visible = false
+    status.textContent = closed ? 'Outline closed.' : 'Corner recorded. Click to add the next one.'
+  })
+
+  document.querySelector('#reset').onclick = () => {
+    corners.length = 0
+    closed = false
+    wall.visible = preview.visible = origin.visible = false
+    status.textContent = 'Click to place the first point.'
+  }
+</script>
+</html>

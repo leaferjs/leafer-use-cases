@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在线设计画板</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eff1f7; color: #29334b; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 540px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #dae0ed }
+  #stage { width: 540px; height: 295px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>在线设计画板</h1>
+  <div class="controls">
+    <span>拖动「周五上新」标签，把它放到另一页。</span>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，提供画布与场景元素 -->
+<script src="https://unpkg.com/@leafer-in/editor@2.3.6/dist/editor.min.js"></script> <!-- @leafer-in/editor 编辑器插件，提供选择和变换 -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script> <!-- @leafer-in/resize 编辑器依赖，提供元素缩放支持 -->
+<script>
+  const { App, Frame, Box, Text } = LeaferUI
+  const stage = document.querySelector('#stage')
+  const status = document.querySelector('#status')
+  const app = new App({ view: stage,
+    editor: { resizeable: false, rotateable: false, skewable: false, multipleSelect: false } })
+
+  function addPage(x, name, heading, fill) {
+    // 拖动时允许元素画在页外，松手后再确定归属。
+    const page = new Frame({ x, y: 28, width: 224, height: 238, fill, overflow: 'show' })
+    page.add(new Text({ x: 20, y: 24, text: name, fontSize: 14, fill: '#564e63' }))
+    page.add(new Text({ x: 20, y: 60, text: heading, fontSize: 26, fill: '#312a40' }))
+    app.tree.add(page)
+    return page
+  }
+
+  const cover = addPage(24, '封面', '咖啡周刊', '#fff3df')
+  const details = addPage(292, '详情', '拼配介绍', '#f7f4ff')
+  const pages = new Map([[cover, '封面'], [details, '详情']])
+  const badge = new Box({ x: 24, y: 151, width: 122, height: 40,
+    fill: '#8463ac', cornerRadius: 8, editable: true, hitChildren: false })
+  badge.add(new Text({ x: 10, y: 11, width: 102, textAlign: 'center',
+    text: '周五上新', fontSize: 14, fill: '#ffffff' }))
+  cover.add(badge)
+
+  function report(message = '') {
+    status.textContent = message + '所在画板 · ' + pages.get(badge.parent)
+      + ' · 页内坐标 (' + Math.round(badge.x) + ', ' + Math.round(badge.y) + ')'
+  }
+
+  let start
+  stage.addEventListener('pointerdown', event => {
+    if (event.isPrimary && event.button === 0) {
+      start = { pointerId: event.pointerId, x: badge.x, y: badge.y }
+    }
+  }, true)
+
+  function finish(event) {
+    if (!start || start.pointerId !== event.pointerId) return
+    const previous = start
+    start = null
+    const world = app.getWorldPointByClient(event)
+    requestAnimationFrame(() => {
+      if (badge.x === previous.x && badge.y === previous.y) return
+      // 先用同一个世界坐标判断目标页，再换父容器。
+      const target = event.type === 'pointerup' && [...pages.keys()].find(page => {
+        const { x, y } = page.getInnerPoint(world)
+        return x >= 0 && x <= page.width && y >= 0 && y <= page.height
+      })
+      if (!target) {
+        badge.set({ x: previous.x, y: previous.y })
+        report('未落到画板，已恢复原位。 ')
+        return
+      }
+      if (badge.parent !== target) badge.dropTo(target)
+
+      // 本例标签不旋转，因而可用固定宽高限制页内位置。
+      badge.set({
+        x: Math.max(0, Math.min(badge.x, target.width - badge.width)),
+        y: Math.max(0, Math.min(badge.y, target.height - badge.height))
+      })
+      report()
+    })
+  }
+
+  window.addEventListener('pointerup', finish, true)
+  window.addEventListener('pointercancel', finish, true)
+  report()
+</script>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>已知墙长校准</title>
+<style>
+  body { margin: 24px; background: #e8eef1; color: #1c4155; font: 16px system-ui }
+  main { overflow: auto }
+  #view { width: 690px; height: 420px; background: white }
+  input { width: 84px }
+  button, input { padding: 8px; margin: 8px 4px 0 0 }
+</style>
+<p>将右侧橙点拖到上方横墙的右端，再输入墙长。</p>
+<main><div id="view"></div></main>
+<label>墙长 (mm) <input type="number" value="3600" min="1"></label>
+<button id="apply">校准</button>
+<button id="zoom">切换倍率</button>
+<button id="reset">重置</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库与编辑器，用于拖动量尺端点 -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const plan = new U.Group({ x: 60, y: 50 })
+  app.tree.add(plan)
+  plan.add(new U.Path({ path: 'M 0 0 H 360 V 200 H 0 Z M 220 0 V 130 M 220 160 V 200',
+    stroke: '#516777', strokeWidth: 8 }))
+  const ruler = new U.Line({ stroke: '#ff7436', strokeWidth: 3 })
+  plan.add(ruler)
+  const handles = [0, 300].map(x => {
+    const dot = new U.Ellipse({ x: x - 9, y: -9, width: 18, height: 18,
+      fill: '#ff7436', editable: true })
+    plan.add(dot)
+    return dot
+  })
+  const info = document.querySelector('pre')
+  const input = document.querySelector('input')
+  let ratio
+  function measure() {
+    const [a, b] = handles
+    ruler.points = [a.x + 9, a.y + 9, b.x + 9, b.y + 9]
+    return Math.hypot(b.x - a.x, b.y - a.y)
+  }
+  function report() {
+    const length = measure()
+    info.textContent = plan.scaleX + '× · ' + length.toFixed(1) + ' px · ' +
+      (ratio ? ratio.toFixed(3) + ' mm/px · 右墙 ' + (200 * ratio).toFixed(1) + ' mm' : '待校准')
+  }
+  function invalidate() {
+    ratio = null
+    report()
+  }
+  app.editor.on('editor.move', invalidate)
+  input.oninput = invalidate
+  document.querySelector('#apply').onclick = () => {
+    const length = measure()
+    if (length < 1 || !(input.valueAsNumber > 0)) {
+      info.textContent = '端点需分开，墙长必须大于零'
+      return
+    }
+    // 比例只使用底图内部距离，不包含显示倍率。
+    ratio = input.valueAsNumber / length
+    report()
+  }
+  document.querySelector('#zoom').onclick = () => {
+    app.editor.cancel()
+    const k = plan.scaleX === 1 ? 1.5 : 1
+    plan.set({ scaleX: k, scaleY: k })
+    report()
+  }
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    plan.set({ scaleX: 1, scaleY: 1 })
+    handles.forEach((dot, i) => dot.set({ x: i * 300 - 9, y: -9 }))
+    input.value = 3600
+    invalidate()
+  }
+  report()
+</script>
+</html>

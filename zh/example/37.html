@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智慧水务管网怎么画？用 LeaferJS 连接泵站、水池和供水分区</title>
+<style>
+  body { margin: 5vh auto; width: 680px; background: #edf2f6; color: #18334a; font: 16px system-ui }
+  button, input { padding: 9px 14px; margin: 0 6px 12px 0; border: 0; border-radius: 8px; font: inherit }
+  button { background: #125665; color: white; cursor: pointer }
+  #stage { background: white; border-radius: 16px; overflow: hidden; height: 380px }
+  output { display: block; margin: 16px 0; font-variant-numeric: tabular-nums }
+</style>
+<button id="valve">切换东区阀门</button>
+<div id="stage"></div>
+<output id="info"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 画布与图形 -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script> <!-- @leafer-in/linker 绑定管线端点 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const { Leafer, Rect, Text, Box, Line } = LeaferUI
+  const board = new Leafer({ view: $('stage'), type: 'design' })
+  function label(text, x, y, fontSize = 18, fill = '#18334a') {
+    const node = new Text({ text, x, y, fontSize, fill, hittable: false })
+    board.add(node)
+    return node
+  }
+
+  const { Linker } = LeaferIN.linker
+  function station(name, x, y) {
+    const box = new Box({ x, y, width: 120, height: 96, fill: '#154b68',
+      cornerRadius: 12, draggable: true })
+    box.add(new Text({ text: name, x: 24, y: 35, fontSize: 19, fill: 'white', hittable: false }))
+    board.add(box)
+    return box
+  }
+  const pump = station('泵站', 24, 140)
+  const tank = station('水池', 275, 140)
+  const east = station('东区', 530, 35)
+  const west = station('西区', 530, 245)
+  function pipe(from, to, y) {
+    // 用设备内的比例定位出口。
+    const line = new Linker({
+      startPoint: { id: from, direction: 'right', point: { x: 1, y, type: 'percent' } },
+      endPoint: { id: to, point: 'left' },
+      stroke: '#168ad0', strokeWidth: 5, zIndex: -1
+    })
+    board.add(line)
+    return line
+  }
+  pipe(pump, tank, 0.5)
+  const branch = pipe(tank, east, 0.25)
+  pipe(tank, west, 0.75)
+  let open = true
+  $('valve').onclick = () => {
+    open = !open
+    branch.stroke = open ? '#168ad0' : '#a6b0ba'
+    say(open ? '东区阀门开启' : '东区阀门关闭')
+  }
+</script>
+</html>

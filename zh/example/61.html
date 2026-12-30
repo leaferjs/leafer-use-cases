@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG 文档调试台怎么把检索命中定位到原页？LeaferJS 示例</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">常规退货</button>
+<button type="button" id="b1">例外与凭证</button>
+<button type="button" id="b2">切换缩放</button>
+<button type="button" id="b3">旧版命中</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const P = "#e3edf2"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const pages = [
+    ['第 1 页 · 退货政策','未开封商品可在 30 天内退货。','运费以订单确认页为准。'],
+    ['第 2 页 · 例外条款','定制商品不接受普通退货。','到店处理时须出示购买凭证。']
+  ]
+  const hits = [
+    { page: 0, revision: 3, boxes: [[17,81,375,25]] },
+    { page: 1, revision: 3, boxes: [[17,81,375,25],[17,127,355,25]] },
+    { page: 0, revision: 2, boxes: [[17,81,375,25]] }
+  ]
+  const paper = add(new U.Group({ x: 46, y: 28 }))
+  let selected = 0
+  function paint() {
+    const { page, revision, boxes } = hits[selected]
+    const valid = revision === 3
+    paper.removeAll()
+    rect(0,0,420,252,P,{},paper)
+    // 矩形和文字使用相同的页内坐标。
+    if (valid) for (const [x,y,w,h] of boxes) rect(x,y,w,h,'#ffe29a',{},paper)
+    pages[page].forEach((text,i) => label(text,22,36+i*46,{},paper))
+    say(valid ? '已定位至页码：'+(page+1) : '版本不匹配，请重新检索')
+  }
+  ;[0,1,3].forEach((id,i) => $('b'+id).onclick = () => { selected = i; paint() })
+  $('b2').onclick = () => paper.scaleX = paper.scaleY = paper.scaleX === 1 ? 1.3 : 1
+  paint()
+</script>
+</html>

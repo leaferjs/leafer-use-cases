@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Construct a perpendicular bisector</title>
+<style>
+  body { margin: 24px; background: #eef2fa; color: #223657; font: 16px/1.5 system-ui,sans-serif }
+  main { max-width: 560px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 }
+  select { font: inherit; color: inherit; padding: 4px }
+  .canvas { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 560px; height: 328px; touch-action: none }
+  output { display: block; margin: 8px 0 }
+</style>
+<main>
+  <p>Drag A or B, then switch construction steps and radii.</p>
+  <div class="controls">
+    <label for="step">Construction step</label><select id="step">
+      <option value="1">Segment AB</option><option value="2">Equal-radius circles</option>
+      <option value="3" selected>Intersections and bisector</option>
+    </select>
+    <label for="radius">Compass radius</label><select id="radius">
+      <option value="0.72">0.72 × AB</option><option value="0.5">0.50 × AB</option>
+    </select>
+  </div>
+  <div class="canvas"><div id="stage" aria-label="Construct a perpendicular bisector"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor supplies geometric shapes and endpoint editing -->
+<script>
+  const { App, Ellipse, Line, Text } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'), editor: { multipleSelect: false, boxSelect: false,
+      resizeable: false, rotateable: false, skewable: false }
+  })
+  function add(node) { app.tree.add(node); return node }
+  function dot(fill, width, editable = false) {
+    return add(new Ellipse({ width, height: width, around: 'center', fill, editable, hittable: editable }))
+  }
+  const base = add(new Line({ stroke: '#385781', strokeWidth: 2, hittable: false }))
+  const circles = ['#327ca6', '#ab7341'].map(stroke =>
+    add(new Ellipse({ around: 'center', stroke, strokeWidth: 1.5, dashPattern: [5, 4], hittable: false })))
+  const line = add(new Line({ stroke: '#7c4aa4', strokeWidth: 2.5, hittable: false }))
+  const a = dot('#385781', 16, true)
+  const b = dot('#385781', 16, true)
+  const c = dot('#7c4aa4', 11)
+  const d = dot('#7c4aa4', 11)
+  const labels = ['A','B','C','D'].map(text => add(new Text({ text, fill: '#223657', hittable: false })))
+  a.set({ x: 190, y: 164 })
+  b.set({ x: 366, y: 164 })
+
+  function render() {
+    const step = Number($('step').value)
+    const dx = b.x - a.x, dy = b.y - a.y
+    const length = Math.hypot(dx,dy)
+    const ratio = Number($('radius').value)
+    const r = length * ratio
+    base.points = [a.x,a.y,b.x,b.y]
+    ;[a,b].forEach((node,i) => labels[i].set({ x: node.x+11, y: node.y-23 }))
+    ;[a,b].forEach((node,i) => circles[i].set({
+      x: node.x, y: node.y, width: 2*r, height: 2*r, visible: step >= 2 && length > 0.01
+    }))
+    const hasPair = step === 3 && length > 0.01 && ratio > .5
+    for (const node of [line,c,d,labels[2],labels[3]]) node.visible = hasPair
+    if (hasPair) {
+      // Both intersections are h units from the midpoint, on opposite sides along the normal.
+      const mx = (a.x+b.x)/2, my = (a.y+b.y)/2
+      const h = Math.sqrt(r*r - length*length/4)
+      const nx = -dy/length, ny = dx/length
+      c.set({ x: mx + nx*h, y: my + ny*h })
+      d.set({ x: mx - nx*h, y: my - ny*h })
+      line.points = [c.x,c.y,d.x,d.y]
+      labels[2].set({ x: c.x+10, y: c.y-10 })
+      labels[3].set({ x: d.x+10, y: d.y-10 })
+    }
+    $('status').textContent = length <= 0.01 ? 'A and B coincide, so the segment has no direction.'
+      : step >= 2 && ratio === .5 ? 'The circles are tangent. One point cannot define the bisector line.'
+      : hasPair ? `AB = ${length.toFixed(1)} px · CD passes through the midpoint and is perpendicular to AB.` : 'Drag an endpoint to see this construction step update.'
+  }
+  app.editor.on('editor.move', render)
+  $('step').onchange = render
+  $('radius').onchange = render
+  render()
+</script>
+</html>

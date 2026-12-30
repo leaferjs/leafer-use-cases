@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research questions and grouped evidence</title>
+<style>
+  body { margin: 24px; background: #edf2f5; color: #20354a; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 690px; margin: auto }
+  button { font: inherit; background: white; color: inherit; border: 1px solid #75879c;
+    padding: 6px 10px; border-radius: 5px }
+  .board { overflow: auto; border-radius: 8px; background: #fff; margin-top: 10px }
+  #stage { width: 690px; height: 424px; touch-action: none }
+  output { display: block; margin: 10px 0 }
+</style>
+<main>
+  <p>Drag an evidence card into another column to assign it to a research question.</p>
+  <button id="import" type="button">Import sample note</button>
+  <div class="board"><div id="stage" aria-label="Research questions and grouped evidence"></div></div>
+  <output id="status" aria-live="polite">Cards are grouped by question. Unassigned evidence goes to the inbox.</output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor bundles the LeaferJS core and the graphics editor used to move evidence cards -->
+<script>
+  const { App, Box, Rect, Text, DragEvent: BoardDrag } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'),
+    editor: { multipleSelect: false, boxSelect: false, keyEvent: false,
+      resizeable: false, rotateable: false, skewable: false }
+  })
+  const lanes = [
+    { id: null, label: 'Inbox', x: 16, ids: ['E-03'] },
+    { id: 'Q-01', label: 'Q-01 Is wayfinding clear?', x: 240, ids: ['E-01'] },
+    { id: 'Q-02', label: 'Q-02 Is waiting comfortable?', x: 464, ids: ['E-02'] }
+  ]
+  const laneWidth = 210
+  const laneTop = 14
+  const laneBottom = 410
+  const evidence = [
+    { id: 'E-01', type: 'Image', title: 'Entrance sign photo', source: 'IMG-07' },
+    { id: 'E-02', type: 'PDF', title: 'Waiting area survey', source: 'SURVEY-02 · p. 5' },
+    { id: 'E-03', type: 'Audio', title: 'Finding the entrance', source: 'INT-14 · 02:16' }
+  ]
+  const nodes = new Map()
+  let moving = null
+
+  for (const lane of lanes) {
+    app.tree.add(new Rect({
+      x: lane.x, y: laneTop, width: laneWidth, height: laneBottom - laneTop,
+      fill: lane.id === null ? '#f2f4f7' : '#eaf2f7', cornerRadius: 10, hittable: false
+    }))
+    app.tree.add(new Text({
+      x: lane.x + 12, y: 28, text: lane.label, fontSize: 16, fill: '#263f5c', hittable: false
+    }))
+  }
+  function createCard(item) {
+    const node = new Box({
+      id: item.id, width: 186, height: 74, fill: '#fff', stroke: '#afc2d2', cornerRadius: 8,
+      editable: 'single', hitChildren: false, zIndex: 1,
+      children: [
+        new Text({ x: 10, y: 8, text: `${item.type} · ${item.id}`, fontSize: 12, fill: '#48657b' }),
+        new Text({ x: 10, y: 27, text: item.title, fontSize: 14, fill: '#20354a' }),
+        new Text({ x: 10, y: 49, text: item.source, fontSize: 12, fill: '#48657b' })
+      ]
+    })
+    app.tree.add(node)
+    nodes.set(item.id, node)
+  }
+
+  // Keep column positions fixed and lay out cards in each column's own order.
+  function layout() {
+    for (const lane of lanes) {
+      lane.ids.forEach((id, index) => nodes.get(id).set({ x: lane.x + 12, y: 65 + index * 83 }))
+    }
+  }
+
+  function moveCard(card) {
+    const x = card.x + card.width / 2
+    const y = card.y + card.height / 2
+    const source = lanes.find(lane => lane.ids.includes(card.id))
+    const target = lanes.find(lane =>
+      x >= lane.x && x < lane.x + laneWidth && y >= laneTop && y < laneBottom)
+    if (target && source !== target) {
+      // Move the evidence ID while retaining its original source and locator.
+      source.ids.splice(source.ids.indexOf(card.id), 1)
+      target.ids.push(card.id)
+      $('status').textContent = `${card.id} moved to ${target.label}.`
+    } else {
+      $('status').textContent = target ? 'The card is still in its original column.' : 'The card landed outside a column and returned to its previous slot.'
+    }
+    layout()
+  }
+
+  app.editor.on('editor.move', () => {
+    moving = app.editor.element
+    moving.zIndex = 2
+  })
+  app.on(BoardDrag.END, () => {
+    if (!moving) return
+    moving.zIndex = 1
+    moveCard(moving)
+    moving = null
+  })
+  $('import').onclick = () => {
+    const item = { id: 'E-04', type: 'Note', title: 'Visitor pauses at fork', source: 'OBS-09' }
+    createCard(item)
+    lanes[0].ids.push(item.id)
+    layout()
+    $('import').disabled = true
+    $('status').textContent = 'E-04 was added to the inbox.'
+  }
+  evidence.forEach(createCard)
+  layout()
+</script>
+</html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Layer order preview</title>
+<style>
+  body { margin:24px; font:16px sans-serif; color:#233651 }
+  main { display:flex; gap:24px }
+  #view { width:440px; height:340px; background:#f7eedb }
+  #list { width:180px }
+  #list div { padding:14px; background:#e8edf4; margin-bottom:6px; cursor:grab; user-select:none }
+  button { padding:8px 14px; margin-top:14px }
+</style>
+<p>Drag a layer onto its destination row. The first row is on top.</p>
+<main><div id="view"></div><div id="list"></div></main>
+<button id="reset">Restore order</button>
+<output></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core with canvas selection and movement -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { rotateable: false, resizeable: false, skewable: false } })
+  const items = {
+    sun: new U.Ellipse({ x: 104, y: 40, width: 220, height: 220, fill: '#ffb52b' }),
+    hill: new U.Rect({ x: 24, y: 144, width: 340, height: 164, cornerRadius: 80, fill: '#14786c' }),
+    sign: new U.Rect({ x: 142, y: 110, width: 252, height: 94, cornerRadius: 16, fill: '#b13d47' })
+  }
+  const names = { sun: 'Sun', hill: 'Hill', sign: 'Red sign' }
+  const initial = ['sign', 'hill', 'sun']
+  let order = initial.slice()
+  const list = document.querySelector('#list')
+  for (const node of Object.values(items)) {
+    node.editable = true
+    app.tree.add(node)
+  }
+  function render() {
+    list.replaceChildren()
+    order.forEach((id, index) => {
+      // Read the panel top down and paint the canvas bottom up.
+      items[id].zIndex = order.length - index
+      const row = document.createElement('div')
+      row.draggable = true
+      row.textContent = '☰  ' + names[id]
+      row.ondragstart = e => e.dataTransfer.setData('text/plain', id)
+      row.ondragover = e => e.preventDefault()
+      row.ondrop = e => {
+        e.preventDefault()
+        const key = e.dataTransfer.getData('text/plain')
+        const from = order.indexOf(key)
+        if (from < 0 || from === index) return
+        // The destination row is the final position after the move.
+        order.splice(from, 1)
+        order.splice(index, 0, key)
+        render()
+        app.editor.select(items[key])
+      }
+      list.append(row)
+    })
+    document.querySelector('output').textContent = order.map(id => names[id]).join(' → ')
+  }
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    order = initial.slice()
+    render()
+  }
+  render()
+</script>
+</html>

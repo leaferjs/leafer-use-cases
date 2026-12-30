@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeaferJS · Light studies</title>
+<style>
+  body { margin: 0; background: #101622 }
+  button { position: fixed; top: 16px; left: 16px; z-index: 1;
+    padding: 9px 16px; border: 0; border-radius: 20px; cursor: pointer }
+</style>
+<button id="fit">Fit all</button>
+<script src="https://cdn.jsdelivr.net/npm/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and shapes -->
+<script src="https://cdn.jsdelivr.net/npm/@leafer-in/viewport@2.3.6/dist/viewport.min.js"></script> <!-- @leafer-in/viewport plugin for panning and cursor-centered zoom -->
+<script src="https://cdn.jsdelivr.net/npm/@leafer-in/view@2.3.6/dist/view.min.js"></script> <!-- @leafer-in/view plugin for programmatic zoom and fit -->
+<script>
+  // Use the namespace to avoid clashes with browser globals.
+  const studioUI = LeaferUI
+  const board = new studioUI.Leafer({
+    view: window, type: 'viewport',
+    // Drag cards to rearrange them or drag the background to pan beyond the artwork.
+    move: { drag: 'auto', scroll: false },
+    zoom: { min: 0.1, max: 8 }
+  })
+
+  function addStudy(x, label, sky, sun, height) {
+    // Group the artwork and caption so they move together.
+    const card = new studioUI.Group({ x, draggable: true })
+    card.add(new studioUI.Rect({ width: 240, height: 300, fill: sky, cornerRadius: 12 }))
+    card.add(new studioUI.Ellipse({ x: 84, y: height, width: 72, height: 72, fill: sun }))
+    // Draw the sea over the sun. Use the intersection at dawn to check for zoom drift.
+    card.add(new studioUI.Rect({ y: 190, width: 240, height: 110,
+      fill: '#25334b', cornerRadius: [0, 0, 12, 12] }))
+    card.add(new studioUI.Text({ x: 18, y: 251, text: label, fontSize: 18, fill: '#fff' }))
+    board.add(card)
+  }
+
+  addStudy(-264, '01   Dawn', '#db8e80', '#ffe3ad', 126)
+  addStudy(0, '02   Noon', '#77bacc', '#fff6cc', 36)
+  addStudy(264, '03   Dusk', '#74659e', '#ffb38b', 98)
+
+  // Fit on startup and on request, leaving 64 pixels of padding.
+  const fit = () => board.zoom('fit', 64)
+  document.getElementById('fit').onclick = fit
+  requestAnimationFrame(fit)
+</script>

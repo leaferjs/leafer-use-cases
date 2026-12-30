@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小球抛物线运动演示</title>
+<style>
+  body { margin: 24px; background: #edf3f5; color: #143649; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 620px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 }
+  button, select { background: #fff; color: inherit; padding: 5px 9px; font: inherit;
+    border: 1px solid #6e8996; border-radius: 4px }
+  .graph { overflow: auto; background: white; border-radius: 8px }
+  #stage { width: 620px; height: 310px }
+  #time { flex: 1; min-width: 160px }
+  output { display: block; margin: 12px 0 }
+</style>
+<main>
+  <div class="controls">
+    <label for="vertical">竖直初速度</label>
+    <select id="vertical">
+      <option value="9.8">9.8 m/s</option>
+      <option value="4.9">4.9 m/s</option>
+    </select>
+    <button id="play" type="button">播放</button>
+    <button id="reset" type="button">回到起点</button>
+  </div>
+  <div class="graph"><div id="stage" aria-label="小球抛物线运动演示"></div></div>
+  <div class="controls">
+    <label for="time">实验时间（秒）</label><input id="time" type="range" min="0" max="2" step="0.01" value="0">
+  </div>
+  <output id="readout" for="time vertical"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui 主库负责绘制坐标格、轨迹和小球 -->
+<script>
+  const { Leafer: Scene, Path, Text, Ellipse } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new Scene({ view: $('stage') })
+  const origin = { x: 64, y: 263 }
+  const scale = 40
+  const gravity = 9.8
+  const vx = 6
+  let vy = Number($('vertical').value)
+  let duration = 2 * vy / gravity
+  let current = 0
+  let frameId = null
+
+  // 实验坐标用米且高度向上，场景坐标向下。
+  function toScene(x, height) {
+    return { x: origin.x + x * scale, y: origin.y - height * scale }
+  }
+  function showLabel(text, x, y) {
+    board.add(new Text({ x, y, text, fontSize: 13, fill: '#36596a' }))
+  }
+  const grid = []
+  for (let x = 0; x <= 12; x += 2) {
+    const point = toScene(x, 0)
+    grid.push(`M ${point.x} 37 L ${point.x} ${point.y}`)
+    showLabel(String(x), point.x - 5, point.y + 10)
+  }
+  for (let height = 0; height <= 5; height++) {
+    const point = toScene(0, height)
+    grid.push(`M ${point.x} ${point.y} L 573 ${point.y}`)
+    showLabel(String(height), point.x - 23, point.y - 8)
+  }
+  board.add(new Path({ path: grid.join(' '), stroke: '#dbe8ee' }))
+  showLabel('高度（m）', 18, 12)
+  showLabel('水平距离（m）', 466, 289)
+
+  const trajectory = new Path({ stroke: '#07847e', strokeWidth: 3 })
+  const ball = new Ellipse({ width: 16, height: 16, fill: '#db622e' })
+  board.add([trajectory, ball])
+
+  function drawTrajectory() {
+    const end = toScene(vx * duration, 0)
+    // 二次贝塞尔的控制点比实际最高点更高。
+    const control = toScene(vx * duration / 2, vy * duration / 2)
+    trajectory.path = `M ${origin.x} ${origin.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`
+    $('time').max = duration
+  }
+  function showAt(seconds) {
+    current = Math.max(0, Math.min(seconds, duration))
+    const x = vx * current
+    const height = Math.max(0, vy * current - gravity * current ** 2 / 2)
+    const point = toScene(x, height)
+    ball.set({ x: point.x - ball.width / 2, y: point.y - ball.height / 2 })
+    $('time').value = current
+    $('readout').textContent = `t = ${current.toFixed(2)} s · 水平距离 ${x.toFixed(2)} m · 高度 ${height.toFixed(2)} m`
+  }
+
+  function pause() {
+    if (frameId !== null) cancelAnimationFrame(frameId)
+    frameId = null
+    $('play').textContent = '播放'
+  }
+  function play() {
+    if (current === duration) showAt(0)
+    const started = performance.now() - current * 1000
+    $('play').textContent = '暂停'
+    function tick(now) {
+      // 从真实经过时间计算状态，刷新率变化时仍按同一条方程运动。
+      showAt((now - started) / 1000)
+      if (current < duration) frameId = requestAnimationFrame(tick)
+      else pause()
+    }
+    frameId = requestAnimationFrame(tick)
+  }
+
+  $('play').onclick = () => frameId === null ? play() : pause()
+  $('reset').onclick = () => { pause(); showAt(0) }
+  $('time').oninput = () => { pause(); showAt(Number($('time').value)) }
+  $('vertical').onchange = () => {
+    pause()
+    vy = Number($('vertical').value)
+    duration = 2 * vy / gravity
+    drawTrajectory()
+    showAt(0)
+  }
+  drawTrajectory()
+  showAt(0)
+</script>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>按钮状态预览</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; background: #f2eee6; color: #183b44 }
+  main { overflow: auto }
+</style>
+<p>按住按钮观察颜色，再松手。</p>
+<main><div id="view"></div></main>
+<p id="log"></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，绘制广告与按钮 -->
+<script src="https://unpkg.com/@leafer-in/state@2.3.6/dist/state.min.js"></script> <!-- @leafer-in/state 处理按下样式和释放还原 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 520, height: 300, fill: '#143d45' })
+  board.add(new U.Text({ x: 36, y: 36, text: '周末植物市集', fontSize: 32, fill: 'white' }))
+  for (const [x, y, color] of [[336, 110, '#7bc39c'], [394, 60, '#e8c973'], [436, 140, '#69bcb7']]) {
+    board.add(new U.Ellipse({ x, y, width: 76, height: 146, fill: color }))
+  }
+  const action = new U.Box({ x: 36, y: 176, width: 218, height: 68, cornerRadius: 34,
+    button: true, hitChildren: false, cursor: 'pointer', fill: '#ffe098',
+    pressStyle: { fill: '#9d462a' } })
+  const label = new U.Text({ x: 32, y: 20, text: '查看活动  →', fontSize: 21,
+    fill: '#183b44', pressStyle: { fill: '#ffffff' } })
+  action.add(label)
+  board.add(action)
+
+  // 只有确认点击才触发模拟业务动作，按下时只显示反馈。
+  let taps = 0
+  function report() {
+    document.querySelector('#log').textContent = '模拟点击次数 ' + taps
+  }
+  action.on('tap', () => {
+    taps++
+    report()
+  })
+  report()
+</script>
+</html>

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-Page Design Editor</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eff1f7; color: #29334b; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 540px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #dae0ed }
+  #stage { width: 540px; height: 295px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>Multi-Page Design Editor</h1>
+  <div class="controls">
+    <span>Drag the Friday Drop badge onto the other page.</span>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script src="https://unpkg.com/@leafer-in/editor@2.3.6/dist/editor.min.js"></script> <!-- @leafer-in/editor editor plugin for selection and transforms -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script> <!-- @leafer-in/resize editor dependency for element resizing -->
+<script>
+  const { App, Frame, Box, Text } = LeaferUI
+  const stage = document.querySelector('#stage')
+  const status = document.querySelector('#status')
+  const app = new App({ view: stage,
+    editor: { resizeable: false, rotateable: false, skewable: false, multipleSelect: false } })
+
+  function addPage(x, name, heading, fill) {
+    // Allow the badge to render outside its page while dragging. Commit ownership on release.
+    const page = new Frame({ x, y: 28, width: 224, height: 238, fill, overflow: 'show' })
+    page.add(new Text({ x: 20, y: 24, text: name, fontSize: 14, fill: '#564e63' }))
+    page.add(new Text({ x: 20, y: 60, text: heading, fontSize: 26, fill: '#312a40' }))
+    app.tree.add(page)
+    return page
+  }
+
+  const cover = addPage(24, 'Cover', 'Coffee Weekly', '#fff3df')
+  const details = addPage(292, 'Details', 'About the Blend', '#f7f4ff')
+  const pages = new Map([[cover, 'Cover'], [details, 'Details']])
+  const badge = new Box({ x: 24, y: 151, width: 122, height: 40,
+    fill: '#8463ac', cornerRadius: 8, editable: true, hitChildren: false })
+  badge.add(new Text({ x: 10, y: 11, width: 102, textAlign: 'center',
+    text: 'FRIDAY DROP', fontSize: 14, fill: '#ffffff' }))
+  cover.add(badge)
+
+  function report(message = '') {
+    status.textContent = message + 'Artboard · ' + pages.get(badge.parent)
+      + ' · Page position (' + Math.round(badge.x) + ', ' + Math.round(badge.y) + ')'
+  }
+
+  let start
+  stage.addEventListener('pointerdown', event => {
+    if (event.isPrimary && event.button === 0) {
+      start = { pointerId: event.pointerId, x: badge.x, y: badge.y }
+    }
+  }, true)
+
+  function finish(event) {
+    if (!start || start.pointerId !== event.pointerId) return
+    const previous = start
+    start = null
+    const world = app.getWorldPointByClient(event)
+    requestAnimationFrame(() => {
+      if (badge.x === previous.x && badge.y === previous.y) return
+      // Use one world-space point to find the target before changing parents.
+      const target = event.type === 'pointerup' && [...pages.keys()].find(page => {
+        const { x, y } = page.getInnerPoint(world)
+        return x >= 0 && x <= page.width && y >= 0 && y <= page.height
+      })
+      if (!target) {
+        badge.set({ x: previous.x, y: previous.y })
+        report('Outside both artboards. The badge returned to its starting position. ')
+        return
+      }
+      if (badge.parent !== target) badge.dropTo(target)
+
+      // This badge cannot rotate, so its fixed size is enough to clamp it inside the page.
+      badge.set({
+        x: Math.max(0, Math.min(badge.x, target.width - badge.width)),
+        y: Math.max(0, Math.min(badge.y, target.height - badge.height))
+      })
+      report()
+    })
+  }
+
+  window.addEventListener('pointerup', finish, true)
+  window.addEventListener('pointercancel', finish, true)
+  report()
+</script>
+</html>

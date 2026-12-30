@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last Ferry Storyboard</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #f2edf5; color: #382b47; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 584px; margin: auto }
+  h1 { margin: 0 0 8px; font-size: 26px }
+  p { margin: 10px 0 }
+  .preview { overflow: auto; border-radius: 10px; background: #e1d8eb }
+  #stage { width: 584px; height: 238px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 }
+  button, select, input { font: inherit }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer }
+  button:disabled { opacity: .55; cursor: default }
+</style>
+<main>
+  <h1>Last Ferry Storyboard</h1>
+  <div class="controls">
+    <button id="reset">Restore script order</button>
+    <span>Drag a shot sideways to reorder it.</span>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script>
+  const { Leafer: LeaferCanvas, Group, Text, Rect, Path, DragEvent: LeaferDrag } = LeaferUI
+  const board = new LeaferCanvas({ view: document.querySelector('#stage'), type: 'design' })
+  const status = document.querySelector('#status')
+  const firstX = 18
+  const step = 190
+
+  // Mock shots from a script breakdown. Store the edit order using the same stable IDs.
+  const scenes = [
+    { label: 'Scene A · Pier', shots: [
+      { id: 'A01', title: 'Wide · Empty pier', color: '#385b72',
+        art: 'M 10 75 L 70 50 L 155 50 L 155 75 Z' },
+      { id: 'A02', title: 'Close · Looking back', color: '#666a93',
+        art: 'M 64 71 Q 82 12 104 39 Q 117 59 97 71 Z' }
+    ] },
+    { label: 'Scene B · Waiting room', shots: [
+      { id: 'B01', title: 'Insert · Ferry ticket', color: '#865f82',
+        art: 'M 42 28 L 118 28 L 118 65 L 42 65 Z M 55 46 L 96 46' }
+    ] }
+  ]
+  const shots = scenes.flatMap(scene => scene.shots.map(shot => ({ ...shot, scene: scene.label })))
+  const cards = new Map()
+  let order = shots.map(shot => shot.id)
+
+  function layout() {
+    order.forEach((id, index) => { cards.get(id).x = firstX + index * step })
+    status.textContent = 'Current edit order · ' + order.join(' → ')
+  }
+
+  for (const shot of shots) {
+    // Group the artwork, shot identifier, scene, and description into one draggable card.
+    const card = new Group({ y: 26, draggable: 'x', hitChildren: false })
+    card.add(new Rect({ width: 168, height: 184, cornerRadius: 10, fill: '#fffaf7' }))
+    card.add(new Rect({ x: 8, y: 8, width: 152, height: 92, cornerRadius: 6, fill: shot.color }))
+    card.add(new Path({ x: 5, y: 8, path: shot.art, fill: '#eee0bd', stroke: '#eee0bd' }))
+    card.add(new Text({ x: 12, y: 109, text: shot.id, fontSize: 15, fill: '#59466a' }))
+    card.add(new Text({ x: 12, y: 131, text: shot.scene, fontSize: 13, fill: '#59466a' }))
+    card.add(new Text({ x: 12, y: 151, text: shot.title, fontSize: 14, fill: '#382b47' }))
+    card.on(LeaferDrag.START, () => { card.zIndex = 1 })
+    card.on(LeaferDrag.END, () => {
+      // Use the nearest slot as the insertion index, then lay out all cards again.
+      const nearest = Math.round((card.x - firstX) / step)
+      const target = Math.max(0, Math.min(nearest, order.length - 1))
+      order.splice(order.indexOf(shot.id), 1)
+      order.splice(target, 0, shot.id)
+      card.zIndex = 0
+      layout()
+    })
+    cards.set(shot.id, card)
+    board.add(card)
+  }
+
+  document.querySelector('#reset').onclick = () => {
+    order = shots.map(shot => shot.id)
+    layout()
+  }
+  layout()
+</script>
+</html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choose seats in a curved theater</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 20px; background: #eef2f6; color: #172b3d; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 620px; margin: auto }
+  h1 { font-size: 24px; margin: 0 0 10px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px }
+  button, input, textarea, select { font: inherit }
+  button { color: inherit; background: #fff; border: 1px solid #8298a7; border-radius: 6px; padding: 5px 10px; cursor: pointer }
+  .preview { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 620px; height: 340px }
+
+</style>
+<main>
+  <h1>Choose seats in a curved theater</h1>
+  <div class="controls">
+    <span>Blue seats are available, gray seats are sold, and green marks your selection.</span><button id="clear">Clear selection</button>
+  </div>
+  <div class="preview"><div id="stage"></div></div>
+  <p id="status" role="status"></p>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core library for the canvas and scene elements -->
+<script>
+  const { Leafer: LeaferCanvas, Group, Rect, Ellipse, Text, PointerEvent: Pointer } = LeaferUI
+  const board = new LeaferCanvas({ view: document.querySelector('#stage') })
+  const status = document.querySelector('#status')
+  const sold = new Set(['A-03', 'B-06'])
+  const selected = new Set()
+  const seatDots = new Map()
+  const availableColor = '#265c91'
+  const center = { x: 310, y: 28 }
+  board.add(new Rect({ x: 217, y: 22, width: 186, height: 38, cornerRadius: 6, fill: '#e4edf3' }))
+  board.add(new Text({ x: 217, y: 31, width: 186,
+    text: 'Stage', textAlign: 'center', fontSize: 15, fill: '#17374d' }))
+
+  function report(message = '') {
+    const codes = [...selected].sort()
+    status.textContent = message + (codes.length ? 'Selected ' + codes.join(', ') : 'No seats selected')
+  }
+
+  function addRow(row, radius, count) {
+    const group = new Group()
+    board.add(group)
+    for (let index = 0; index < count; index++) {
+      // Number seats in row order. The center aisle affects placement only.
+      const code = row + '-' + String(index + 1).padStart(2, '0')
+      const offset = index - (count - 1) / 2
+      // Convert arc length to an angle to keep spacing similar in larger outer rows.
+      const angle = (offset * 34 + Math.sign(offset) * 17) / radius
+      const x = center.x + radius * Math.sin(angle)
+      const y = center.y + radius * Math.cos(angle)
+      const dot = new Ellipse({ x: x - 15, y: y - 15, width: 30, height: 30,
+        fill: sold.has(code) ? '#6f7b85' : availableColor, cursor: 'pointer' })
+      const label = new Text({ x: x - 15, y: y - 8, width: 30, textAlign: 'center',
+        text: code.replace('-', ''), fontSize: 10, fill: '#fff', hittable: false })
+      group.add(dot)
+      group.add(label)
+      seatDots.set(code, dot)
+      dot.on(Pointer.TAP, () => {
+        if (sold.has(code)) return report('Sold ' + code + ' · ')
+        if (selected.has(code)) {
+          selected.delete(code)
+          dot.fill = availableColor
+        } else {
+          selected.add(code)
+          dot.fill = '#137b62'
+        }
+        report()
+      })
+    }
+  }
+
+  addRow('A', 118, 6)
+  addRow('B', 180, 8)
+  addRow('C', 242, 10)
+  document.querySelector('#clear').onclick = () => {
+    for (const code of selected) seatDots.get(code).fill = availableColor
+    selected.clear()
+    report()
+  }
+  report()
+</script>
+</html>

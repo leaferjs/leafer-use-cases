@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Button state preview</title>
+<style>
+  body { margin: 24px; font: 16px system-ui; background: #f2eee6; color: #183b44 }
+  main { overflow: auto }
+</style>
+<p>Hold the button to inspect the colors, then release.</p>
+<main><div id="view"></div></main>
+<p id="log"></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core for the ad and button -->
+<script src="https://unpkg.com/@leafer-in/state@2.3.6/dist/state.min.js"></script> <!-- @leafer-in/state for press styles and automatic restoration -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 520, height: 300, fill: '#143d45' })
+  board.add(new U.Text({ x: 36, y: 36, text: 'Plant market', fontSize: 32, fill: 'white' }))
+  for (const [x, y, color] of [[336, 110, '#7bc39c'], [394, 60, '#e8c973'], [436, 140, '#69bcb7']]) {
+    board.add(new U.Ellipse({ x, y, width: 76, height: 146, fill: color }))
+  }
+  const action = new U.Box({ x: 36, y: 176, width: 218, height: 68, cornerRadius: 34,
+    button: true, hitChildren: false, cursor: 'pointer', fill: '#ffe098',
+    pressStyle: { fill: '#9d462a' } })
+  const label = new U.Text({ x: 32, y: 20, text: 'View event  →', fontSize: 21,
+    fill: '#183b44', pressStyle: { fill: '#ffffff' } })
+  action.add(label)
+  board.add(action)
+
+  // Count confirmed taps and reserve press for visual feedback.
+  let taps = 0
+  function report() {
+    document.querySelector('#log').textContent = 'Simulated clicks ' + taps
+  }
+  action.on('tap', () => {
+    taps++
+    report()
+  })
+  report()
+</script>
+</html>

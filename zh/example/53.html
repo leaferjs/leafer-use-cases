@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>标签打印设计器如何换算毫米、画布单位和打印像素？LeaferJS 实例</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">切换 DPI</button>
+<button id="b1">读取尺寸</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库含编辑器 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const app = new U.App({
+    view: $('stage'), tree: {}, sky: {},
+    editor: { rotateable: false, skewable: false, flipable: false }
+  })
+  const board = app.tree
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  const units = 10
+  let dpi = 203
+  rect(80, 40, 500, 300, '#eaf1f5', { hittable: false })
+  label('50 × 30 mm', 112, 70)
+  const stripe = rect(120, 155, 254, 70, mint, { editable: true })
+  for (let i = 0; i <= 5; i++) {
+    rect(80 + i * 100, 298, 1, 14, ink, { hittable: false })
+    label(String(i * 10), 76 + i * 100, 264)
+  }
+  function measure() {
+    // 保留精度直到输出到设备点阵。
+    const mm = stripe.width * Math.abs(stripe.scaleX) / units
+    const dots = Math.round(mm * dpi / 25.4)
+    say(mm.toFixed(2) + ' mm   /   ' + dpi + ' dpi   /   ' + dots + ' 点')
+  }
+  $('b0').onclick = () => { dpi = dpi === 203 ? 300 : 203; measure() }
+  $('b1').onclick = measure
+  measure()
+</script>
+</html>

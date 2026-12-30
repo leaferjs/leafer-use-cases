@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多人任务看板如何跨列拖拽？用 LeaferJS 预留卡片落位间隙</title>
+<style>
+  body { margin: 5vh auto; width: 680px; background: #edf2f6; color: #18334a; font: 16px system-ui }
+  button, input { padding: 9px 14px; margin: 0 6px 12px 0; border: 0; border-radius: 8px; font: inherit }
+  button { background: #125665; color: white; cursor: pointer }
+  #stage { background: white; border-radius: 16px; overflow: hidden; height: 380px }
+  output { display: block; margin: 16px 0; font-variant-numeric: tabular-nums }
+</style>
+<p>拖动任务卡，松手确认</p>
+<div id="stage"></div>
+<output id="info"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 画布与图形 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const { Leafer, Rect, Text, Box, Line } = LeaferUI
+  const board = new Leafer({ view: $('stage'), type: 'design' })
+  function label(text, x, y, fontSize = 18, fill = '#18334a') {
+    const node = new Text({ text, x, y, fontSize, fill, hittable: false })
+    board.add(node)
+    return node
+  }
+
+  let columns = [['A'], ['B','C']]
+  const cards = {}
+  const names = { A:'封面', B:'校对', C:'发布' }
+  const left = c => 35 + c * 320
+  label('待办', 35, 24)
+  label('审核', 355, 24)
+  function arrange(rows) {
+    rows.forEach((list, c) => list.forEach((id, i) => {
+      if (id) cards[id].set({ x: left(c), y: 70 + 80 * i })
+    }))
+  }
+  function preview(id, commit) {
+    const card = cards[id]
+    const x = card.x + 130, y = card.y + 30
+    const c = [0,1].find(k => x >= left(k) && x <= left(k) + 260)
+    const rows = columns.map(list => list.filter(key => key !== id))
+    if (Number.isInteger(c) && y >= 60 && y <= 320) {
+      const index = Math.max(0, Math.floor((y - 20) / 80))
+      // 预览时用空项占位。
+      rows[c].splice(index, 0, commit ? id : null)
+      if (commit) columns = rows
+    }
+    arrange(commit ? columns : rows)
+    if (commit) say(columns.map(list => list.map(k => names[k]).join(' → ')).join(' / '))
+  }
+  for (const [id, text] of Object.entries(names)) {
+    const card = cards[id] = new Box({ width: 260, height: 60, fill: '#176579',
+      draggable: true, cornerRadius: 10 })
+    card.add(new Text({ text, x: 20, y: 17, fill: 'white', fontSize: 18, hittable: false }))
+    board.add(card)
+    card.on('drag.start', () => card.zIndex = 10)
+    card.on('drag', () => preview(id, false))
+    card.on('drag.end', () => {
+      card.zIndex = 0
+      preview(id, true)
+    })
+  }
+  arrange(columns)
+</script>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>可填充证件模板</title>
+<style>
+  body { margin: 24px; background: #f3f0e9; color: #26363a; font: 16px system-ui }
+  #view { width: 460px; height: 270px }
+  main, pre { overflow: auto }
+  button { padding: 8px 12px; margin: 12px 4px 0 0; cursor: pointer }
+</style>
+<p>拖动姓名或岗位，再保存模板。</p>
+<main><div id="view"></div></main>
+<button id="save">保存模板</button>
+<button id="first" disabled>填入林青</button>
+<button id="second" disabled>填入周禾</button>
+<button id="edit" disabled>返回母版</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库与编辑器，支持选中和移动文字 -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const page = app.tree
+  page.add(new U.Rect({ width: 460, height: 270, fill: '#143d40', cornerRadius: 24 }))
+  page.add(new U.Text({ x: 36, y: 24, text: '城市设计周', fontSize: 20, fill: '#c8ee90' }))
+  page.add(new U.Ellipse({ x: 350, y: 32, width: 74, height: 74, fill: '#ff925f' }))
+  function field(key, text, y, fontSize) {
+    page.add(new U.Text({ x: 36, y, text, fontSize, fill: 'white',
+      editable: true, data: { field: key } }))
+  }
+  field('name', '姓名', 92, 44)
+  field('role', '岗位', 190, 22)
+
+  const get = id => document.getElementById(id)
+  let snapshot
+  get('save').onclick = () => {
+    app.editor.cancel()
+    // 只保存设计层，选框和工具栏属于编辑器。
+    snapshot = JSON.stringify({ version: 1, layers: page.toJSON().children }, null, 2)
+    document.querySelector('pre').textContent = snapshot
+    get('first').disabled = get('second').disabled = false
+  }
+
+  function openCopy(record) {
+    app.editor.cancel()
+    // 每次重新解析，避免把上一位的资料写入母版。
+    const { layers } = JSON.parse(snapshot)
+    for (const layer of layers) {
+      const key = layer.data?.field
+      if (key && record) {
+        layer.text = record[key] ?? '—'
+        layer.editable = false
+      }
+    }
+    page.set({ children: layers })
+    get('save').disabled = Boolean(record)
+    get('edit').disabled = !record
+  }
+  get('first').onclick = () => openCopy({ name: '林青', role: '策展人' })
+  get('second').onclick = () => openCopy({ name: '周禾' })
+  get('edit').onclick = () => openCopy(null)
+</script>
+</html>

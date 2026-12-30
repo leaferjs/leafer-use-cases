@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keep OCR boxes aligned on a rotated scan</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">Straighten page</button>
+<button type="button" id="b1">Restore scan angle</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core canvas and shapes -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const scan=add(new U.Group({x:136,y:75,rotation:-11}))
+  rect(0,0,402,226,'#f8f0db',{stroke:'#d9c8a6',strokeWidth:2},scan)
+  label('Purchase agreement',25,28,{fontSize:23},scan)
+  const results=[
+    {x:24,y:86,width:235,height:27,text:'Buyer: Southside Studio'},
+    {x:24,y:134,width:268,height:27,text:'Reference: AC-0427'}
+  ]
+  results.forEach(({text,...box})=>{
+    // Text and OCR boxes share the page transform.
+    const hit=rect(box.x,box.y,box.width,box.height,'rgba(19,133,121,0.11)',{stroke:G,cursor:'pointer'},scan)
+    label(text,box.x+4,box.y+1,{},scan)
+    hit.on(U.PointerEvent.TAP,()=>say(text+' · '+box.x+', '+box.y))
+  })
+  $('b0').onclick=()=>scan.rotation=0
+  $('b1').onclick=()=>scan.rotation=-11
+</script>
+</html>

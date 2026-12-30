@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Chat references</title>
+<style>
+  body { margin:20px; color:#243044; font:16px sans-serif }
+  button { padding:8px 12px; margin-bottom:12px }
+  button[aria-current=true] { background:#2445bc; color:white }
+  #view { width:680px; height:360px; background:#e8edf4 }
+</style>
+<p>Design review · Compare the space around each headline</p>
+<nav>
+  <button data-ref="a-title">Draft · Headline</button>
+  <button data-ref="b-title">Revision · Headline</button>
+  <button data-ref="old">Old badge</button>
+  <button id="fit">Show all</button>
+</nav>
+<div id="view"></div>
+<p><output></output></p>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor includes the core, find, viewport and view -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', type: 'viewport', width: 680, height: 360,
+    move: { drag: true }, zoom: { min: 0.1, max: 5 } })
+  // Layers share a name across artboards. References store stable IDs.
+  function poster(x, y, id, color, copy) {
+    const art = new U.Group({ x, y })
+    board.add(art)
+    art.add(new U.Rect({ width: 360, height: 440, fill: color }))
+    art.add(new U.Ellipse({ x: 80, y: 165, width: 200, height: 200, fill: '#ffce72' }))
+    art.add(new U.Text({ id, name: 'Headline', x: 40, y: 60, width: 280, text: copy,
+      fontSize: 36, fontWeight: 700, fill: 'white', textAlign: 'center' }))
+  }
+  poster(0, 0, 'a-title', '#164944', 'Fall Cinema')
+  poster(900, 180, 'b-title', '#6b354e', 'Outdoor Films')
+  const refs = document.querySelectorAll('[data-ref]')
+  const statusLine = document.querySelector('output')
+  function mark(active, message) {
+    refs.forEach(btn => btn.setAttribute('aria-current', String(btn === active)))
+    statusLine.textContent = message
+  }
+  for (const btn of refs) {
+    btn.onclick = () => {
+      const target = board.findId(btn.dataset.ref)
+      // Keep the current view if the reference is stale.
+      if (!target) return mark(null, 'Layer removed. View unchanged.')
+      board.zoom(target, 60)
+      mark(btn, target.id + ' · ' + target.text)
+    }
+  }
+  function fit() {
+    board.zoom('fit', 30)
+    mark(null, 'All artboards')
+  }
+  document.querySelector('#fit').onclick = fit
+  fit()
+</script>
+</html>

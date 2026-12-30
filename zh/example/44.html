@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小程序海报编辑器如何双指缩放图片？用 LeaferJS 锁住触点中心</title>
+<style>
+  body { margin: 24px; background: #eef3f7; color: #18324b; font: 16px system-ui }
+  button { background: #164760; color: white; border: 0; border-radius: 7px;
+    padding: 10px 16px; margin: 0 8px 12px 0; cursor: pointer }
+  #stage { width: 660px; height: 380px; background: white; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<button id="b0">模拟放大</button>
+<button id="b1">中点右移</button>
+<button id="b2">复位</button>
+<div id="stage"></div>
+<output id="info" aria-live="polite"></output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 画布与图形 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const U = LeaferUI
+  const board = new U.Leafer({ view: $('stage') })
+  const ink = '#18324b', mint = '#138579', gold = '#ffb754'
+  function rect(x, y, width, height, fill, extra = {}, parent = board) {
+    const item = new U.Rect({ x, y, width, height, fill, ...extra })
+    parent.add(item)
+    return item
+  }
+  function label(text, x, y, parent = board, fill = ink) {
+    const item = new U.Text({ text, x, y, fontSize: 17, fill, hittable: false })
+    parent.add(item)
+    return item
+  }
+
+  const sheet = document.createElement('canvas')
+  sheet.width = 400
+  sheet.height = 240
+  const ctx = sheet.getContext('2d')
+  ctx.fillStyle = mint
+  ctx.fillRect(0, 0, 400, 240)
+  for (const [radius, color] of [[90, 'white'], [82, gold], [8, 'white']]) {
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.arc(200, 120, radius, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  const photo = new U.Image({ url: sheet.toDataURL(), width: 400, height: 240 })
+  board.add(photo)
+  function place(x, y, scale) {
+    photo.set({ x, y, scaleX: scale, scaleY: scale })
+    say(scale.toFixed(2) + '×   (' + Math.round(x) + ', ' + Math.round(y) + ')')
+  }
+  function measure(a, b) {
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2,
+      d: Math.hypot(a.x - b.x, a.y - b.y) }
+  }
+  function begin(p) {
+    const s = photo.scaleX
+    // 记录中点下的原图像素。
+    const u = (p.x - photo.x) / s, v = (p.y - photo.y) / s
+    return q => {
+      const next = Math.min(3, Math.max(0.5, s * q.d / p.d))
+      place(q.x - u * next, q.y - v * next, next)
+    }
+  }
+  let move
+  function touch(e) {
+    e.preventDefault()
+    if (e.touches.length !== 2) { move = null; return }
+    const r = $('stage').getBoundingClientRect()
+    const p = measure(...Array.from(e.touches, t => ({
+      x: t.clientX - r.left, y: t.clientY - r.top
+    })))
+    if (p.d < 1) return
+    if (!move) move = begin(p)
+    move(p)
+  }
+  for (const name of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+    $('stage').addEventListener(name, touch, { passive: false, capture: true })
+  }
+  const start = { x: 330, y: 190, d: 100 }
+  $('b0').onclick = () => begin(start)({ ...start, d: 150 })
+  $('b1').onclick = () => begin(start)({ ...start, x: 370 })
+  $('b2').onclick = () => place(130, 70, 1)
+  $('b2').click()
+</script>
+</html>

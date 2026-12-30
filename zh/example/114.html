@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>演示文稿自动续页</title>
+<style>
+  body { margin: 24px; background: #e8edf0; font: 16px system-ui; color: #203750 }
+  main { overflow: auto }
+  button { padding: 8px 12px; margin: 12px 4px 0 0; cursor: pointer }
+</style>
+<main><div id="view"></div></main>
+<button id="base">普通段落</button>
+<button id="long">超长单段</button>
+<button id="prev">上一页</button>
+<button id="next">下一页</button>
+<p></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，按正文样式测量和绘制文字 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 640, height: 360, fill: 'white' })
+  const paragraphs = [
+    '早高峰观察。入口的两台借书机使用频率很高，读者在排队时常常需要停下来翻找借书证。',
+    '调整入口。在门口加一块提示牌，提醒读者提前打开电子借书证，把等候队伍移到走廊一侧。',
+    '复查动线。请志愿者记录队伍最长时的位置，并检查还书车能否从另一侧顺利通过。',
+    '下一步。下周在相同时段再次观察，比较调整前后的排队情况。'
+  ]
+  const style = { width: 544, fontSize: 22, lineHeight: 34, textWrap: 'break', fill: '#203750' }
+  const probe = new U.Text(style)
+  const limit = 204, gap = 14
+  const get = id => document.getElementById(id)
+  let pages, index
+
+  function measure(text) {
+    probe.text = text
+    return probe.getBounds('box', 'local').height
+  }
+  function paginate(source) {
+    pages = [[]]
+    let used = 0
+    for (const paragraph of source) {
+      let rest = paragraph
+      while (rest) {
+        let height = measure(rest)
+        // 普通段落整段移到下一页，只有空页也放不下时才拆段。
+        if (used && used + gap + height > limit) {
+          pages.push([])
+          used = 0
+        }
+        let part = rest
+        if (height > limit) {
+          const chars = Array.from(rest)
+          let count = 1
+          while (count < chars.length && measure(chars.slice(0, count + 1).join('')) <= limit) {
+            count++
+          }
+          part = chars.slice(0, count).join('')
+          height = measure(part)
+        }
+        const top = used ? used + gap : 0
+        pages.at(-1).push({ text: part, top })
+        used = top + height
+        rest = rest.slice(part.length)
+      }
+    }
+    index = 0
+    show()
+  }
+
+  function show() {
+    board.removeAll()
+    board.add(new U.Text({ x: 48, y: 24, text: '图书馆入口改造', fontSize: 30, fill: '#08796e' }))
+    for (const part of pages[index]) {
+      board.add(new U.Text({ ...style, x: 48, y: 84 + part.top, text: part.text }))
+    }
+    board.add(new U.Text({ x: 48, y: 310, text: (index + 1) + ' / ' + pages.length,
+      fontSize: 18, fill: '#08796e' }))
+    get('prev').disabled = index === 0
+    get('next').disabled = index === pages.length - 1
+    document.querySelector('p').textContent = '本页正文块数 ' + pages[index].length
+  }
+  get('base').onclick = () => paginate(paragraphs)
+  get('long').onclick = () => paginate([paragraphs.join('').repeat(2)])
+  get('prev').onclick = () => { index--; show() }
+  get('next').onclick = () => { index++; show() }
+  paginate(paragraphs)
+</script>
+</html>

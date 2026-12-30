@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>远端笔迹分段预览</title>
+<style>
+  body { margin: 24px; background: #eef1f5; color: #193550; font: 16px system-ui }
+  main { overflow: auto }
+  button { padding: 8px 12px; margin: 12px 4px 0 0; cursor: pointer }
+</style>
+<p>蓝色与橙色代表两位远端用户。</p>
+<main><div id="view"></div></main>
+<button id="next">接收下一包</button>
+<button id="repeat">重复上一包</button>
+<button id="reset">重置</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，按笔迹分组绘制折线 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 600, height: 310, fill: 'white' })
+  board.add(new U.Rect({ x: 44, y: 48, width: 512, height: 210, cornerRadius: 14,
+    stroke: '#d6e1e7', strokeWidth: 2 }))
+  const ink = new U.Group()
+  board.add(ink)
+  const strokes = new Map()
+  const packets = [
+    ['A1', 0, [70, 154, 120, 92, 170, 145]],
+    ['A1', 2, [340, 90, 402, 132, 510, 78]],
+    ['B1', 0, [82, 216, 200, 205, 275, 226]],
+    ['A1', 1, [215, 112, 264, 152, 310, 106]],
+    ['B1', 1, [386, 202, 516, 220]]
+  ]
+  const get = id => document.getElementById(id)
+  let cursor
+  function receive([id, seq, points]) {
+    if (!strokes.has(id)) {
+      const group = new U.Group()
+      ink.add(group)
+      strokes.set(id, { group, expected: 0, pending: new Map(), tail: [] })
+    }
+    const s = strokes.get(id)
+    if (seq < s.expected || s.pending.has(seq)) return
+    s.pending.set(seq, points)
+    // 只画从当前序号开始的连续分段，缺包时保留后续点。
+    while (s.pending.has(s.expected)) {
+      const part = s.pending.get(s.expected)
+      s.pending.delete(s.expected++)
+      s.group.add(new U.Line({
+        points: [...s.tail, ...part], stroke: id === 'A1' ? '#286ad0' : '#df772e',
+        strokeWidth: 6, strokeCap: 'round', strokeJoin: 'round'
+      }))
+      s.tail = part.slice(-2)
+    }
+    document.querySelector('pre').textContent = Array.from(strokes, ([key, state]) =>
+      key + '  已绘 ' + state.expected + '  等待 ' + state.pending.size).join('\n')
+  }
+  get('next').onclick = () => {
+    receive(packets[cursor++])
+    get('repeat').disabled = false
+    get('next').disabled = cursor === packets.length
+  }
+  get('repeat').onclick = () => receive(packets[cursor - 1])
+  function reset() {
+    ink.removeAll()
+    strokes.clear()
+    cursor = 0
+    get('next').disabled = false
+    get('repeat').disabled = true
+    document.querySelector('pre').textContent = '等待笔迹'
+  }
+  get('reset').onclick = reset
+  reset()
+</script>
+</html>

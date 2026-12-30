@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radial logo repeat</title>
+<style>
+  body { margin:24px;background:#edf1ec;color:#264137;font:16px/1.5 system-ui,sans-serif }
+  main { max-width:560px;margin:auto }
+  .controls { display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 }
+  select,button { font:inherit;padding:4px 8px }
+  .preview { overflow:auto;background:#fff;border-radius:8px }
+  #stage { width:560px;height:336px;touch-action:none }
+  output { display:block;margin:10px 0 }
+</style>
+<main>
+  <p>Drag the original shape on the right to update the repeated shapes around the center.</p>
+  <div class="controls">
+    <label for="copies">Total shapes</label>
+    <select id="copies"><option value="5">5</option><option value="8" selected>8</option><option value="12">12</option></select>
+    <button id="reset" type="button">Reset original</button>
+  </div>
+  <div class="preview"><div id="stage" aria-label="Radial logo repeat"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor supplies group transforms, cloning, and original-shape editing -->
+<script>
+  const { App, Group, Rect, Ellipse } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view:$('stage'),editor:{multipleSelect:false,boxSelect:false,rotateable:false,
+      resizeable:false,skewable:false}
+  })
+  const center = {x:280,y:162}
+  const root = new Group(center)
+  const repeats = new Group({hittable:false})
+  const seed = new Rect({
+    x:70,y:0,width:56,height:24,around:'center',
+    cornerRadius:[12,3,12,3],fill:'#247b69',editable:'single'
+  })
+  app.tree.add(new Ellipse({
+    ...center,width:140,height:140,around:'center',stroke:'#bdcec3',dashPattern:[4,5],hittable:false
+  }))
+  app.tree.add(root)
+  root.add([repeats,seed,new Ellipse({
+    x:0,y:0,width:8,height:8,around:'center',fill:'#516e62',hittable:false
+  })])
+
+  function rebuild() {
+    for(const node of [...repeats.children]) node.destroy()
+    const count=Number($('copies').value)
+    for(let i=1;i<count;i++) {
+      // Rotate each group around the common logo center while keeping the offset inside the group.
+      const arm=new Group({rotation:i*360/count})
+      arm.add(seed.clone({editable:false,hittable:false}))
+      repeats.add(arm)
+    }
+    sync()
+  }
+  function sync() {
+    for(const arm of repeats.children) arm.children[0].set({x:seed.x,y:seed.y})
+    $('status').textContent=`${repeats.children.length+1} shapes · Original offset (${seed.x.toFixed(0)}, ${seed.y.toFixed(0)})`
+  }
+  app.editor.on('editor.move',sync)
+  $('copies').onchange=rebuild
+  $('reset').onclick=()=>{seed.set({x:70,y:0});sync()}
+  rebuild()
+</script>
+</html>

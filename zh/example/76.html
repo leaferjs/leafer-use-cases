@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>暖通空调组态怎么连接冷机、水泵与冷却塔？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">模拟水泵停机</button>
+<button type="button" id="b1">恢复水泵运行</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const P = "#e3edf2"
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const line = (points, stroke, extra = {}, parent = board) =>
+      add(new U.Line({ points, stroke, strokeWidth: 3, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const pipes=add(new U.Group())
+  function device(text,x,y){
+    const node=add(new U.Box({x,y,width:134,height:78,fill:P,cornerRadius:9}))
+    label(text,21,16,{},node)
+    return node
+  }
+  const chiller=device('冷机',56,78)
+  const tower=device('冷却塔',461,78)
+  const pump=device('循环水泵',257,240)
+  const state=label('',278,285)
+  const port=(device,x,y)=>[device.x+x,device.y+y]
+  const pipesData=[
+    [port(chiller,134,30),port(tower,0,30)],
+    [port(tower,67,78),[528,279],port(pump,134,39)],
+    [port(pump,0,39),[123,279],port(chiller,67,78)]
+  ]
+  const legs=pipesData.map(points=>line(points.flat(),G,{strokeWidth:6},pipes))
+  for(const [mark,x,y] of [['→',322,80],['←',439,253],['↑',96,213]])label(mark,x,y)
+  function render(running){
+    // 同一条串联回路由水泵状态驱动。
+    legs.forEach(segment=>segment.stroke=running?G:'#aebbc4')
+    state.text=running?'运行':'停机'
+    say('冷却水回路 · '+state.text)
+  }
+  $('b0').onclick=()=>render(false)
+  $('b1').onclick=()=>render(true)
+  render(true)
+</script>
+</html>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Print area clipping</title>
+<style>
+  body { margin: 24px; background: #e3e9eb; color: #1c3850; font: 16px system-ui }
+  main { overflow: auto }
+  #view { width: 520px; height: 470px }
+  button { padding: 8px 14px; margin-right: 8px; cursor: pointer }
+</style>
+<p>Drag the artwork and inspect the fabric outside the dashed box.</p>
+<main><div id="view"></div></main>
+<button id="preview">Preview shirt</button>
+<button id="reset">Center artwork</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and editor for moving artwork -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const board = app.tree
+  board.add(new U.Path({
+    path: 'M 194 30 Q 260 121 326 30 L 402 60 L 498 162 L 427 224 L 382 180 L 382 440 L 138 440 L 138 180 L 93 224 L 22 162 L 118 60 Z',
+    fill: '#ffffff'
+  }))
+
+  // Clip only the artwork. Keep the shirt and guide outside the box.
+  const bounds = { x: 160, y: 128, width: 200, height: 240 }
+  const area = new U.Box({ ...bounds, overflow: 'hide' })
+  board.add(area)
+  const art = new U.Box({ x: 20, y: 40, width: 160, height: 160,
+    fill: '#eb6b46', cornerRadius: 16, hitChildren: false, editable: true })
+  art.add(new U.Ellipse({ x: 42, y: 22, width: 76, height: 76, fill: '#ffe888' }))
+  art.add(new U.Path({ path: 'M 0 120 L 54 72 L 96 110 L 133 83 L 160 106 L 160 144 L 0 144 Z',
+    fill: '#133e4d' }))
+  area.add(art)
+  const guide = new U.Rect({ ...bounds, stroke: '#49709b', strokeWidth: 2,
+    dashPattern: [6, 5], hittable: false })
+  board.add(guide)
+
+  const preview = document.querySelector('#preview')
+  function report() {
+    document.querySelector('pre').textContent = 'Artwork position ' + art.x + ', ' + art.y
+  }
+  app.editor.on('editor.move', report)
+  function edit(enabled) {
+    app.editor.cancel()
+    guide.visible = enabled
+    art.editable = enabled
+    preview.textContent = enabled ? 'Preview shirt' : 'Resume editing'
+  }
+  preview.onclick = () => edit(!guide.visible)
+  document.querySelector('#reset').onclick = () => {
+    edit(true)
+    art.set({ x: (area.width - art.width) / 2, y: (area.height - art.height) / 2 })
+    report()
+  }
+  report()
+</script>
+</html>

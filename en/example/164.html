@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse slot turnover heatmap</title>
+<style>
+  body { margin: 24px; background: #edf3f1; color: #19372f; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 620px; margin: auto }
+  .controls, #legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 }
+  select { font: inherit; padding: 4px; color: inherit; background: #fff; border: 1px solid #788e83 }
+  #legend span { padding: 3px 8px; border-radius: 4px }
+  .map { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 620px; height: 300px }
+  output { display: block; margin: 8px 0 }
+</style>
+<main>
+  <div class="controls">
+    <label for="period">Reporting week</label>
+    <select id="period">
+      <option value="recent">Latest 7 days</option>
+      <option value="prior">Previous 7 days</option>
+    </select>
+    <label for="slot">Slot</label>
+    <select id="slot"></select>
+  </div>
+  <div id="legend" aria-label="Turnover legend"></div>
+  <div class="map"><div id="stage" aria-label="Warehouse slot turnover heatmap"></div></div>
+  <output id="detail" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui core provides rectangles, text, and slot click events -->
+<script>
+  const { Leafer: SlotMap, Rect, Text, PointerEvent: MapPointer } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new SlotMap({ view: $('stage') })
+  const categories = {
+    low: { color: '#d8ebf2', label: 'Low', range: '< 1' },
+    medium: { color: '#ffdb91', label: 'Medium', range: '1–< 3' },
+    high: { color: '#f4ac91', label: 'High', range: '≥ 3' },
+    unknown: { color: '#e3e7e5', label: 'Unknown', range: '' }
+  }
+
+  const slots = [
+    ['A-01', 22, 18], ['A-02', 224, 18], ['A-03', 426, 18],
+    ['B-01', 22, 181], ['B-02', 224, 181], ['B-03', 426, 181]
+  ]
+  // Each record contains outbound units and average daily inventory for a single SKU in the slot.
+  const stats = {
+    recent: {
+      'A-01': [240, 60], 'A-02': [180, 120], 'A-03': [0, 40],
+      'B-01': [70, 100], 'B-02': [36, 12], 'B-03': [8, 0]
+    },
+    prior: {
+      'A-01': [80, 80], 'A-02': [90, 60], 'A-03': [30, 45],
+      'B-01': [110, 100], 'B-02': [30, 15]
+    }
+  }
+  const views = new Map()
+
+  board.add(new Text({
+    text: 'Picking aisle', x: 0, y: 135, width: 620, textAlign: 'center', fill: '#48685d'
+  }))
+  for (const [id, x, y] of slots) {
+    $('slot').add(new Option(id, id))
+    const block = new Rect({
+      x, y, width: 172, height: 100, cornerRadius: 8, cursor: 'pointer'
+    })
+    const code = new Text({ x: x + 14, y: y + 14, text: id, fontSize: 18, hittable: false })
+    const badge = new Text({ x: x + 14, y: y + 51, fontSize: 14, hittable: false })
+    board.add([block, code, badge])
+    views.set(id, { block, badge })
+    block.on(MapPointer.TAP, () => {
+      $('slot').value = id
+      render()
+    })
+  }
+
+  for (const band of Object.values(categories)) {
+    const tag = document.createElement('span')
+    tag.style.background = band.color
+    tag.textContent = `${band.label} ${band.range}`.trim()
+    $('legend').append(tag)
+  }
+
+  function turnover(row) {
+    if (!row) return { band: 'unknown', detail: 'No statistics for this week.' }
+    const [outbound, average] = row
+    if (average <= 0) {
+      return { band: 'unknown', detail: `${outbound} units outbound. Average stock is 0, so turnover cannot be calculated.` }
+    }
+    const value = outbound / average
+    return {
+      // Classify the raw ratio and round only for display.
+      band: value >= 3 ? 'high' : value >= 1 ? 'medium' : 'low',
+      value: value.toFixed(2),
+      detail: `${outbound} units outbound ÷ ${average} average units in stock = ${value.toFixed(2)} turns per 7 days`
+    }
+  }
+
+  function render() {
+    const snapshot = stats[$('period').value]
+    const selected = $('slot').value
+    for (const [id, { block, badge }] of views) {
+      const result = turnover(snapshot[id])
+      const category = categories[result.band]
+      block.set({
+        fill: category.color,
+        stroke: id === selected ? '#17382e' : undefined,
+        strokeWidth: 3,
+        strokeAlign: 'inside'
+      })
+      badge.text = result.value === undefined
+        ? category.label
+        : `${category.label} · ${result.value} / 7 days`
+      if (id === selected) $('detail').textContent = `${id} · ${category.label} · ${result.detail}`
+    }
+  }
+
+  $('period').onchange = render
+  $('slot').onchange = render
+  render()
+</script>
+</html>

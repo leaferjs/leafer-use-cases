@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>旅行手账地图怎么把行程坐标对准手绘底图？</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px; color: #18324b; background: #edf3f6; font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  button { padding: 8px 12px; border: 1px solid #527188; border-radius: 6px;
+    background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .screen { overflow: auto; background: white; border-radius: 10px }
+  #stage { width: 660px; height: 365px; touch-action: none }
+  output { display: block; margin-top: 12px }
+</style>
+<main>
+<div class="controls"><button type="button" id="b0">定位市集</button>
+<button type="button" id="b1">切换地图缩放</button>
+<button type="button" id="b2">定位旧桥</button></div>
+<div class="screen"><div id="stage"></div></div>
+<output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，负责画布及图形 -->
+<script type="module">
+  const U = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new U.Leafer({ view: $("stage") })
+  function add(node, parent = board) { parent.add(node); return node }
+  const R = "#18324b"
+  const G = "#138579"
+  const A = "#ffb754"
+  const rect = (x, y, width, height, fill, extra = {}, parent = board) =>
+      add(new U.Rect({ x, y, width, height, fill, ...extra }), parent)
+  const label = (text, x, y, extra = {}, parent = board) =>
+      add(new U.Text({ text, x, y, fontSize: 16, fill: R, hittable: false, ...extra }), parent)
+  const dot = (x, y, radius, fill, extra = {}, parent = board) =>
+      add(new U.Ellipse({ x, y, width: radius * 2, height: radius * 2,
+        around: "center", fill, ...extra }), parent)
+  const path = (data, extra = {}, parent = board) =>
+      add(new U.Path({ path: data, ...extra }), parent)
+  const line = (points, stroke, extra = {}, parent = board) =>
+      add(new U.Line({ points, stroke, strokeWidth: 3, ...extra }), parent)
+  const say = value => $("status").textContent = value
+
+  const map=add(new U.Group({x:55,y:33}))
+  rect(0,0,520,263,'#f2e6c9',{cornerRadius:12},map)
+  path('M212 0 C165 45 175 125 220 185 Q247 217 248 263',
+    {stroke:'#8dbdcc',strokeWidth:43},map)
+  rect(160,109,71,17,'#93765c',{rotation:-9,cornerRadius:4},map)
+  rect(330,51,75,45,'#d2a17f',{cornerRadius:7},map)
+  dot(98,196,25,'#a8b88a',{},map)
+  const project=(east,north)=>[90+east/100*340+north/100*37,224-east/100*14-north/100*190]
+  const stops=[['公园',1,15],['旧桥',27,55],['市集',74,73]]
+  const corners=stops.map(([,e,n])=>project(e,n))
+  line(corners.flat(),R,{dashPattern:[7,6]},map)
+  const pins=corners.map(([x,y],i)=>{
+    const pin=dot(x,y,11,G,{stroke:'white',strokeWidth:2,cursor:'pointer'},map)
+    label(stops[i][0],x+13,y-9,{},map)
+    pin.on(U.PointerEvent.TAP,()=>select(i))
+    return pin
+  })
+  function select(index){
+    pins.forEach((p,i)=>p.fill=i===index?A:G)
+    say(stops[index][0]+' · '+stops[index][1]+' E / '+stops[index][2]+' N')
+  }
+  $('b0').onclick=()=>select(2)
+  $('b1').onclick=()=>map.scaleX=map.scaleY=map.scaleX===1?1.12:1
+  $('b2').onclick=()=>select(1)
+</script>
+</html>

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Frame review</title>
+<style>
+  body { margin: 24px; background: #162336; color: #eef6ff; font: 16px system-ui }
+  main { overflow: auto }
+  button { padding: 8px 14px; margin: 12px 6px 0 0; cursor: pointer }
+</style>
+<p>Review the parcel one frame at a time</p>
+<main><div id="view"></div></main>
+<button id="prev" disabled>Previous frame</button>
+<button id="next" disabled>Next frame</button>
+<output>Preparing test clip</output>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui core for drawing the annotation box -->
+<script src="https://unpkg.com/@leafer-in/video@2.3.6/dist/video.min.js"></script> <!-- @leafer-in/video for loading and seeking the local video -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 600, height: 338 })
+  const prev = document.querySelector('#prev')
+  const next = document.querySelector('#next')
+  const info = document.querySelector('output')
+  const fps = 5
+  const xs = [50, 130, 210, 290, 370, 450]
+  const labels = xs.map((x, i) => i === 3 ? null : { x, y: 132, width: 72, height: 72 })
+
+  async function makeClip() {
+    const canvas = document.createElement('canvas')
+    canvas.width = 600
+    canvas.height = 338
+    const ctx = canvas.getContext('2d')
+    const stream = canvas.captureStream(0)
+    const track = stream.getVideoTracks()[0]
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' })
+    const chunks = []
+    recorder.ondataavailable = e => chunks.push(e.data)
+    const done = new Promise(resolve => recorder.onstop = resolve)
+    recorder.start()
+    // Request a sample after drawing and repeat the final pose for extra seek time.
+    for (let i = 0; i <= xs.length; i++) {
+      const n = Math.min(i, xs.length - 1)
+      ctx.fillStyle = '#334865'
+      ctx.fillRect(0, 0, 600, 338)
+      ctx.fillStyle = '#ffc465'
+      ctx.fillRect(xs[n], 132, 72, 72)
+      ctx.font = '30px monospace'
+      ctx.fillText('#' + n, 22, 44)
+      track.requestFrame()
+      await new Promise(resolve => setTimeout(resolve, 1000 / fps))
+    }
+    recorder.stop()
+    await done
+    track.stop()
+    return URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }))
+  }
+
+  makeClip().then(url => {
+    const video = new LeaferIN.video.Video({ url, width: 600, height: 338 })
+    const box = new U.Rect({ stroke: '#62ffe4', strokeWidth: 4 })
+    board.add(video)
+    board.add(box)
+    let index = 0
+    function show(i) {
+      index = i
+      video.pause()
+      video.currentTime = (i + 0.5) / fps
+      const label = labels[i]
+      box.visible = !!label
+      if (label) box.set(label)
+      prev.disabled = i === 0
+      next.disabled = i === labels.length - 1
+      info.textContent = '#' + i + (label ? ' · Track P1' : ' · Missing label')
+    }
+    prev.onclick = () => show(index - 1)
+    next.onclick = () => show(index + 1)
+    video.once(U.ImageEvent.LOADED, () => show(0))
+  }).catch(() => { info.textContent = 'Recording failed. Try desktop Chrome.' })
+</script>
+</html>

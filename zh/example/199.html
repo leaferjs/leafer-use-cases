@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>叙事对话框头像与姓名</title>
+<style>
+  body{margin:24px;background:#e9eef2;color:#273d56;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:620px;margin:auto}
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+  button,select{font:inherit;padding:4px 8px}
+  .preview{overflow:auto;background:#dbe7ec;border-radius:8px}
+  #stage{width:620px;height:258px}
+  output{display:block;margin-top:8px}
+</style>
+<main>
+  <p>切换对话或画幅。双击姓名可原位修改角色名。</p>
+  <div class="controls">
+    <button id="next" type="button">下一句</button>
+    <label for="width">对话框宽度</label><select id="width">
+      <option value="560">560 px 宽版</option><option value="360">360 px 窄版</option>
+    </select>
+  </div>
+  <div class="preview"><div id="stage" aria-label="叙事对话框头像与姓名"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 提供图形与原位文本编辑 -->
+<script src="https://unpkg.com/@leafer-in/resize@2.3.6/dist/resize.min.js"></script>
+<!-- @leafer-in/resize 为 Flow 提供尺寸能力 -->
+<script src="https://unpkg.com/@leafer-in/flow@2.3.6/dist/flow.min.js"></script>
+<!-- @leafer-in/flow 固定头像与姓名之间的间隔 -->
+<script>
+  const {App,Box,Rect,Text,Ellipse}=LeaferUI
+  const {Flow}=LeaferIN.flow
+  const $=id=>document.getElementById(id)
+  const app=new App({view:$('stage'),editor:{multipleSelect:false,boxSelect:false,
+    moveable:false,resizeable:false,rotateable:false,skewable:false}})
+  const actors={
+    lumi:{name:'陆米',skin:'#f0bd88',jacket:'#648a7b'},
+    archive:{name:'北港档案馆夜间值班管理员'}
+  }
+  const lines=[['lumi','桥上的灯还亮着。我们先去问问值夜的人。'],['archive','如果你们要找旧航海图，登记册就在门后第二个抽屉。'],['lumi','谢谢。看完之后，我们会把它放回原处。']]
+  let index=0
+  const panel=new Box({x:22,y:26,height:204,fill:'#f9f7ee',cornerRadius:14,stroke:'#6b8996'})
+  const header=new Flow({x:20,y:18,flow:'x',gap:16})
+  const avatar=new Box({width:66,height:66,fill:'#dae5e8',cornerRadius:8,overflow:'hide'})
+  const nameSlot=new Box({height:66})
+  const nameNode=new Text({y:18, height:33,fontSize:21,fontWeight:'bold',textWrap:'none',
+    textOverflow:'…',fill:'#273d56',editable:'single'})
+  const copy=new Text({x:20,y:102,height:82,fontSize:17,lineHeight:23,
+    textOverflow:'…',fill:'#273d56'})
+  nameSlot.add(nameNode)
+  header.add([avatar,nameSlot])
+  panel.add([header,copy])
+  app.tree.add(panel)
+
+  function portrait(actor){
+    for(const node of [...avatar.children])node.destroy()
+    if(!actor.skin){
+      avatar.add(new Text({y:15,width:66,text:'?',textAlign:'center',fontSize:25,fill:'#52707e'}))
+      return
+    }
+    avatar.add([
+      new Rect({width:66,height:66,fill:'#b8d6cf'}),
+      new Ellipse({x:10,y:38,width:46,height:38,fill:actor.jacket}),
+      new Ellipse({x:18,y:11,width:31,height:37,fill:actor.skin}),
+      new Ellipse({x:15,y:8,width:34,height:14,fill:'#30494f'})
+    ])
+  }
+  function render(){
+    const width=Number($('width').value)
+    const [id,dialogue]=lines[index]
+    const actor=actors[id]
+    panel.width=width
+    header.width=copy.width=width-40
+    // 保留头像槽，姓名只能使用扣除头像与间距后的剩余宽度。
+    nameSlot.width=header.width-66-16
+    nameNode.set({width:nameSlot.width,text:actor.name})
+    copy.text=dialogue
+    portrait(actor)
+    $('status').textContent=`第 ${index+1} 句 · ${actor.name} · ${actor.skin?'有头像':'占位头像'}`
+  }
+  app.editor.on('innerEditor.close',event=>{
+    if(event.editTarget!==nameNode)return
+    const actor=actors[lines[index][0]]
+    actor.name=nameNode.text.trim().replace(/[\r\n]+/g,' ')||actor.name
+    render()
+  })
+  $('next').onclick=()=>{
+    app.editor.closeInnerEditor()
+    index=(index+1)%lines.length
+    render()
+  }
+  $('width').onchange=()=>{app.editor.closeInnerEditor();render()}
+  render()
+</script>
+</html>

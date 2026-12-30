@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>重叠实例分割标注</title>
+<style>
+  body { margin: 24px; background: #eef2f6; color: #283a51; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 660px; margin: auto }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 }
+  select,button { font: inherit; color: inherit; padding: 4px 8px; background: white;
+    border: 1px solid #8292a7; border-radius: 4px }
+  .preview { overflow: auto; background: #fff; border-radius: 8px }
+  #stage { width: 660px; height: 297px; touch-action: none }
+  output { display: block; margin-top: 8px }
+  pre { white-space: pre-wrap; padding: 8px; background: #fff }
+</style>
+<main>
+  <div class="controls">
+    <label for="instance">查看实例</label>
+    <select id="instance"><option value="A">A</option><option value="B">B</option></select>
+    <label><input type="checkbox" id="solo"> 仅显示所选实例</label>
+    <label for="alpha">填充不透明度</label><input id="alpha" type="range" min="15" max="75" value="40">
+    <button id="export" type="button">导出两个实例</button>
+  </div>
+  <div class="preview"><div id="stage" aria-label="重叠实例分割标注"></div></div>
+  <output id="status" aria-live="polite"></output>
+  <pre id="snapshot" aria-label="最近一次导出的标注" hidden></pre>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor 提供多边形填充、选中与移动 -->
+<script>
+  const { App, Rect, Polygon, Text } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const app = new App({
+    view: $('stage'), editor: { multipleSelect: false, boxSelect: false,
+      resizeable: false, rotateable: false, skewable: false }
+  })
+  const instances = [
+    { id: 'A', rgb: '36,108,187', points: [79,68,321,58,355,181,111,208], label: [94,83] },
+    { id: 'B', rgb: '186,75,43', points: [249,103,469,122,446,246,234,222], label: [408,139] }
+  ]
+  const views = new Map()
+  // 用两只叠放的箱体轮廓模拟俯视底图。
+  app.tree.add(new Rect({
+    width: 660, height: 297, fill: '#dcdad0', hittable: false
+  }))
+  for (const item of instances) {
+    app.tree.add(new Polygon({
+      points: item.points, fill: '#a99e84', stroke: '#786e5c', strokeWidth: 2, hittable: false
+    }))
+  }
+  for (const item of instances) {
+    const shape = new Polygon({
+      id: item.id, points: [...item.points], x: 0, y: 0, editable: 'single',
+      stroke: `rgb(${item.rgb})`, hitStroke: 'none'
+    })
+    const tag = new Text({ text: item.id, fontSize: 18, fontWeight: 'bold',
+      fill: `rgb(${item.rgb})`, hittable: false, zIndex: 1 })
+    app.tree.add([shape, tag])
+    views.set(item.id, { shape, tag })
+  }
+
+  function render() {
+    const selected = $('instance').value
+    const alpha = (Number($('alpha').value) / 100)
+    for (const item of instances) {
+      const { shape, tag } = views.get(item.id)
+      const show = !$('solo').checked || selected === item.id
+      // 调透明度只影响填充，边线和实例标识独立显示。
+      shape.set({ fill: `rgba(${item.rgb},${alpha})`, visible: show,
+        strokeWidth: selected === item.id ? 4 : 2, dashPattern: selected === item.id ? [] : [6, 4] })
+      tag.set({ x: item.label[0] + shape.x, y: item.label[1] + shape.y, visible: show })
+    }
+    $('status').textContent = `选中实例 ${selected} · 两个标注均属箱体类别 · 填充 ${Math.round(alpha * 100)}%`
+  }
+  app.editor.on('editor.select', () => {
+    const id = app.editor.element?.id
+    if (views.has(id)) $('instance').value = id
+    render()
+  })
+  app.editor.on('editor.move', render)
+  $('instance').onchange = () => { render(); app.editor.select(views.get($('instance').value).shape) }
+  $('solo').onchange = render
+  $('alpha').oninput = render
+  $('export').onclick = () => {
+    // 按实例保存原始轮廓加本次平移，不保存混合色像素。
+    const annotations = instances.map(({ id, points }) => {
+      const { x, y } = views.get(id).shape
+      return { id, category: 'box', points: points.map((value, index) => value + (index % 2 ? y : x)) }
+    })
+    $('snapshot').textContent = JSON.stringify(annotations, null, 2)
+    $('snapshot').hidden = false
+  }
+  render()
+</script>
+</html>

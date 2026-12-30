@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Fillable badge template</title>
+<style>
+  body { margin: 24px; background: #f3f0e9; color: #26363a; font: 16px system-ui }
+  #view { width: 460px; height: 270px }
+  main, pre { overflow: auto }
+  button { padding: 8px 12px; margin: 12px 4px 0 0; cursor: pointer }
+</style>
+<p>Drag the name or role, then save the template.</p>
+<main><div id="view"></div></main>
+<button id="save">Save template</button>
+<button id="first" disabled>Use Lin</button>
+<button id="second" disabled>Use Zhou</button>
+<button id="edit" disabled>Back to master</button>
+<pre></pre>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor core and editor for selecting and moving text -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  const page = app.tree
+  page.add(new U.Rect({ width: 460, height: 270, fill: '#143d40', cornerRadius: 24 }))
+  page.add(new U.Text({ x: 36, y: 24, text: 'City Design Week', fontSize: 20, fill: '#c8ee90' }))
+  page.add(new U.Ellipse({ x: 350, y: 32, width: 74, height: 74, fill: '#ff925f' }))
+  function field(key, text, y, fontSize) {
+    page.add(new U.Text({ x: 36, y, text, fontSize, fill: 'white',
+      editable: true, data: { field: key } }))
+  }
+  field('name', 'Name', 92, 44)
+  field('role', 'Role', 190, 22)
+
+  const get = id => document.getElementById(id)
+  let snapshot
+  get('save').onclick = () => {
+    app.editor.cancel()
+    // Save the design tree without editor controls.
+    snapshot = JSON.stringify({ version: 1, layers: page.toJSON().children }, null, 2)
+    document.querySelector('pre').textContent = snapshot
+    get('first').disabled = get('second').disabled = false
+  }
+
+  function openCopy(record) {
+    app.editor.cancel()
+    // Start each badge from a fresh copy of the saved design.
+    const { layers } = JSON.parse(snapshot)
+    for (const layer of layers) {
+      const key = layer.data?.field
+      if (key && record) {
+        layer.text = record[key] ?? '—'
+        layer.editable = false
+      }
+    }
+    page.set({ children: layers })
+    get('save').disabled = Boolean(record)
+    get('edit').disabled = !record
+  }
+  get('first').onclick = () => openCopy({ name: 'Lin', role: 'Curator' })
+  get('second').onclick = () => openCopy({ name: 'Zhou' })
+  get('edit').onclick = () => openCopy(null)
+</script>
+</html>

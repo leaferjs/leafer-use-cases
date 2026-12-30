@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>风扇转速预览</title>
+<style>
+  body { margin: 24px; background: #112339; color: #e6f0ff; font: 16px system-ui }
+  button { padding: 8px 12px; cursor: pointer }
+</style>
+<h2>F-07 · 模拟转速</h2>
+<div id="view"></div>
+<button id="slow">30 RPM</button>
+<button id="fast">60 RPM</button>
+<button id="stop">0 RPM</button>
+<button id="lost">信号中断</button>
+<p></p>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script> <!-- leafer-ui 主库，绘制风扇外壳和转子 -->
+<script src="https://unpkg.com/@leafer-in/animate@2.3.6/dist/animate.min.js"></script> <!-- @leafer-in/animate 按相位定位旋转动画 -->
+<script>
+  const U = LeaferUI
+  const board = new U.Leafer({ view: 'view', width: 320, height: 320 })
+  board.add(new U.Ellipse({ x: 20, y: 20, width: 280, height: 280, stroke: '#6986a4', strokeWidth: 8 }))
+  const rotor = new U.Group({ x: 160, y: 160 })
+  board.add(rotor)
+  for (let i = 0; i < 4; i++) {
+    rotor.add(new U.Path({ path: 'M 0 0 Q -60 -110 14 -118 Q 69 -118 0 0 Z',
+      rotation: i * 90, fill: i ? '#74d5c4' : '#ffd283' }))
+  }
+  board.add(new U.Ellipse({ x: 137, y: 137, width: 46, height: 46, fill: '#476382' }))
+  const motion = rotor.animate({ rotation: 360 },
+    { duration: 1, easing: 'linear', autoplay: false })
+  let rpm = 0, phase = 0, last = performance.now(), frame = null
+  function advance(now) {
+    // 用上一段转速结算经过的时间，只保留不足一圈的部分。
+    phase = (phase + rpm * (now - last) / 60000) % 1
+    last = now
+    motion.seek(phase)
+  }
+  function tick() {
+    advance(performance.now())
+    frame = requestAnimationFrame(tick)
+  }
+  function receive(value) {
+    advance(performance.now())
+    cancelAnimationFrame(frame)
+    const valid = Number.isFinite(value) && value >= 0
+    rpm = valid ? value : 0
+    rotor.opacity = valid ? 1 : 0.3
+    document.querySelector('p').textContent = valid ? rpm + ' RPM' : '转速未知'
+    if (rpm > 0) frame = requestAnimationFrame(tick)
+  }
+  document.querySelector('#slow').onclick = () => receive(30)
+  document.querySelector('#fast').onclick = () => receive(60)
+  document.querySelector('#stop').onclick = () => receive(0)
+  document.querySelector('#lost').onclick = () => receive(null)
+  receive(30)
+</script>
+</html>

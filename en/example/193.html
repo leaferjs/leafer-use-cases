@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two-column matching quiz</title>
+<style>
+  body{margin:24px;background:#edf2f6;color:#263957;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:580px;margin:auto}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+  select,button{font:inherit;padding:4px 8px}
+  .quiz{overflow:auto;background:#fff;border-radius:8px}
+  #stage{width:580px;height:300px;touch-action:none}
+  output{display:block;margin-top:8px}
+</style>
+<main>
+  <p>Select a left card and then a right card to pair them. Switch to Arrange cards to drag them.</p>
+  <div class="controls">
+    <label for="mode">Mode</label>
+    <select id="mode"><option value="design">Edit answer key</option><option value="play">Try quiz</option><option value="layout">Arrange cards</option></select>
+    <button id="undo" type="button">Remove selected pair</button><button id="score" type="button" disabled>Check attempt</button>
+  </div>
+  <div class="quiz"><div id="stage" aria-label="Two-column matching quiz"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script>
+<!-- leafer-editor provides selection, movement, and ID lookup -->
+<script src="https://unpkg.com/@leafer-in/linker@2.3.6/dist/linker.min.js"></script>
+<!-- @leafer-in/linker tracks both matching endpoints -->
+<script>
+  const {App,Box,Text,PointerEvent:QuizPointer}=LeaferUI
+  const {Linker}=LeaferIN.linker
+  const $=id=>document.getElementById(id)
+  const app=new App({view:$('stage'),editor:{multipleSelect:false,boxSelect:false,
+    resizeable:false,rotateable:false,skewable:false}})
+  app.tree.cacheId=true
+  const left=[['a','6 × 3'],['b','7 × 4'],['c','8 × 3']]
+  const right=[['x','24'],['y','18'],['z','28']]
+  const answers=new Map([['a','y'],['b','z']])
+  const attempts=new Map()
+  const cards=new Map()
+  const edges=new Map()
+  let armed=null
+  const current=()=>$('mode').value==='play'?attempts:answers
+
+  function card([id,text],x,y,isLeft){
+    const node=new Box({id,x,y,width:135,height:46,cornerRadius:7,fill:'#edf4fa',
+      stroke:'#9bb2c9',strokeWidth:2,editable:'single',hitChildren:false,
+      children:[new Text({text,y:12,width:135,textAlign:'center',fontSize:16,fill:'#263957'})]})
+    app.tree.add(node)
+    cards.set(id,node)
+    node.on(QuizPointer.TAP,()=>{
+      if($('mode').value==='layout')return
+      if(isLeft){armed=id;paint('Choose a card on the right.');return}
+      if(!armed)return
+      const map=current()
+      if([...map].some(([from,to])=>from!==armed&&to===id)){paint('This right card is already paired. Remove its existing pair first.');return}
+      map.set(armed,id)
+      armed=null
+      paint('Pair added.')
+    })
+  }
+  left.forEach((item,i)=>card(item,28,40+i*76,true))
+  right.forEach((item,i)=>card(item,417,40+i*76,false))
+
+  function paint(message){
+    for(const node of edges.values())node.destroy()
+    edges.clear()
+    const design=$('mode').value!=='play'
+    for(const [id,node] of cards){node.stroke=id===armed?'#187e6b':'#9bb2c9';node.editable=$('mode').value==='layout'?'single':false}
+    for(const [from,to] of current()){
+      const edge=new Linker({
+        startPoint:{id:from,point:'right'},endPoint:{id:to,point:'left'},
+        stroke:design?'#26816c':'#665cb4',strokeWidth:3,zIndex:-1,hittable:false
+      })
+      edges.set(from,edge)
+      app.tree.add(edge)
+    }
+    $('undo').disabled=!armed||!current().has(armed)
+    $('score').disabled=design
+    $('status').textContent=message
+  }
+  $('mode').onchange=()=>{app.editor.cancel();armed=null;paint($('mode').value==='layout'?'Drag cards to adjust their positions. The answer key is preserved.':'Mode changed. Select a left card and then a right card.')}
+  $('undo').onclick=()=>{current().delete(armed);paint('Selected pair removed.')}
+  $('score').onclick=()=>{
+    if(answers.size!==left.length){$('status').textContent='The answer key is incomplete.';return}
+    const ok=[...attempts].filter(([from,to])=>answers.get(from)===to).length
+    $('status').textContent=`${ok} / ${left.length} correct; ${attempts.size} answered.`
+  }
+  paint('The key has two starter pairs. Add the third.')
+</script>
+</html>

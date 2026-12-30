@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuse bead color replacement brush</title>
+<style>
+  body{margin:24px;background:#eff2f1;color:#243d37;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:528px;margin:auto}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+  select,button{font:inherit;padding:4px 8px}
+  .preview{overflow:auto;background:#fff;border-radius:8px}
+  #stage{width:528px;height:318px;touch-action:none}
+  output{display:block;margin-top:8px}
+</style>
+<main>
+  <p>Start on a green bead and drag. Each stroke replaces only beads that match its starting color.</p>
+  <div class="controls">
+    <label for="ink">Replace with</label>
+    <select id="ink"><option value="gold">Gold</option><option value="blue">Blue</option></select>
+    <button type="button" id="undo" disabled>Undo last stroke</button>
+  </div>
+  <div class="preview"><div id="stage" aria-label="Fuse bead color replacement brush"></div></div>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui handles pointer events, coordinate conversion, and bead drawing -->
+<script>
+  const {Leafer:Board,Group,Rect,Ellipse,PointerEvent:BrushPointer}=LeaferUI
+  const $=id=>document.getElementById(id)
+  const board=new Board({view:$('stage')})
+  const grid=new Group({x:24,y:24})
+  const size=30, cols=16, rows=9
+  const palette={cream:'#ece4cd',green:'#63a591',pink:'#cc8393',gold:'#dda84f',blue:'#5c88c8'}
+  const data=[]
+  const marks=[]
+  let stroke=null
+  let previousStroke=null
+  board.add(grid)
+  grid.add(new Rect({width:cols*size,height:rows*size,fill:'#f2f6f4'}))
+  for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+    const leaf=col>=3&&col<=12&&row>=2&&row<=6
+    const accent=(col===7||col===8)&&row>=3&&row<=5
+    const color=accent?'pink':leaf?'green':'cream'
+    const x=col*size+size/2,y=row*size+size/2
+    const node=new Ellipse({x,y,width:23,height:23,around:'center',innerRadius:.34,
+      fill:palette[color],hittable:false})
+    data.push(color)
+    marks.push(node)
+    grid.add(node)
+  }
+  function cell(event){
+    const {x,y}=event.getInnerPoint(grid)
+    const col=Math.floor(x/size),row=Math.floor(y/size)
+    return col>=0&&col<cols&&row>=0&&row<rows?{col,row}:null
+  }
+  function replace(col,row){
+    const index=row*cols+col
+    if(data[index]!==stroke.source || data[index]===stroke.target)return
+    stroke.before.set(index,data[index])
+    data[index]=stroke.target
+    marks[index].fill=palette[stroke.target]
+  }
+  function visit(point){
+    if(!point){stroke.last=null;return}
+    const last=stroke.last??point
+    const dx=point.col-last.col,dy=point.row-last.row
+    const steps=Math.max(Math.abs(dx),Math.abs(dy),1)
+    // Fill grid cells between pointer events so quick drags do not skip beads.
+    for(let i=0;i<=steps;i++)replace(Math.round(last.col+dx*i/steps),Math.round(last.row+dy*i/steps))
+    stroke.last=point
+  }
+  board.on(BrushPointer.DOWN,event=>{
+    const point=cell(event)
+    if(!point||!event.left)return
+    stroke={source:data[point.row*cols+point.col],target:$('ink').value,before:new Map(),last:null}
+    visit(point)
+  })
+  board.on(BrushPointer.MOVE,event=>{if(stroke)visit(cell(event))})
+  board.on(BrushPointer.UP,()=>{
+    if(!stroke)return
+    if(stroke.before.size){
+      previousStroke=stroke.before
+      $('undo').disabled=false
+    }
+    $('status').textContent=`Replaced ${stroke.before.size} beads in this stroke.`
+    stroke=null
+  })
+  $('undo').onclick=()=>{
+    for(const [i,old] of previousStroke){data[i]=old;marks[i].fill=palette[old]}
+    previousStroke=null
+    $('undo').disabled=true
+    $('status').textContent='Restored the previous stroke’s colors.'
+  }
+</script>
+</html>

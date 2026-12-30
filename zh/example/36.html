@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>横版海报怎么自动重排为竖版？用 LeaferJS 保留各版的手动调整</title>
+<style>
+  body { margin: 5vh auto; width: 680px; background: #edf2f6; color: #18334a; font: 16px system-ui }
+  button, input { padding: 9px 14px; margin: 0 6px 12px 0; border: 0; border-radius: 8px; font: inherit }
+  button { background: #125665; color: white; cursor: pointer }
+  #stage { background: white; border-radius: 16px; overflow: hidden; height: 380px }
+  output { display: block; margin: 16px 0; font-variant-numeric: tabular-nums }
+</style>
+<button id="flip">切换方向</button>
+<div id="stage"></div>
+<output id="info"></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 含图形编辑器 -->
+<script type="module">
+  const $ = id => document.getElementById(id)
+  const say = value => $('info').textContent = value
+  const { App, Rect, Text, Box, Line } = LeaferUI
+  const app = new App({ view: $('stage'), tree: {}, sky: {}, editor: {} })
+  const board = app.tree
+  function label(text, x, y, fontSize = 18, fill = '#18334a') {
+    const node = new Text({ text, x, y, fontSize, fill, hittable: false })
+    board.add(node)
+    return node
+  }
+
+  const paper = new Rect({ fill: '#f6e5c7', cornerRadius: 16 })
+  board.add(paper)
+  const cup = new Box({ width: 120, height: 130, cornerRadius: [6,6,30,30],
+    fill: '#884634', editable: true })
+  cup.add(new Rect({ x: 0, y: 38, width: 120, height: 48, fill: '#d18c55' }))
+  board.add(cup)
+  const name = label('燕麦拿铁', 0, 0, 30)
+  const price = label('¥ 26', 0, 0, 24, '#884634')
+  const offsets = [[0,0], [0,0]]
+  const anchors = [[130,120], [280,60]]
+  let mode = 0
+  function layout() {
+    const [x,y] = anchors[mode], [dx,dy] = offsets[mode]
+    paper.set(mode ? { x: 210, y: 12, width: 260, height: 356 }
+                   : { x: 40, y: 60, width: 600, height: 260 })
+    cup.set({ x: x + dx, y: y + dy })
+    name.set(mode ? { x: 272, y: 218 } : { x: 355, y: 130 })
+    price.set({ x: name.x, y: name.y + 54 })
+    say(mode ? '竖版' : '横版')
+  }
+  $('flip').onclick = () => {
+    // 离开当前画幅前记录微调。
+    offsets[mode] = [cup.x - anchors[mode][0], cup.y - anchors[mode][1]]
+    mode = 1 - mode
+    layout()
+  }
+  layout()
+</script>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poster text with native input</title>
+<style>
+  body { margin: 20px; background: #eaf1ee; color: #1c4438; font: 16px/1.5 system-ui,sans-serif }
+  main { max-width: 400px; margin: auto }
+  #stage { width: 100%; height: 298px; margin-bottom: 10px }
+  form { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 }
+  input,button { font: inherit; padding: 5px 8px }
+  input { flex: 1; min-width: 140px }
+  output { display: block }
+</style>
+<main>
+  <p>Tap a text area on the poster and edit it in the native input.</p>
+  <div id="stage" aria-label="Poster text with native input"></div>
+  <label for="draft" id="field">No text area selected</label>
+  <form id="panel">
+    <input id="draft" type="text" maxlength="100" disabled>
+    <button id="apply" type="submit" disabled>Apply</button>
+    <button id="cancel" type="button" disabled>Cancel</button>
+  </form>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script src="https://unpkg.com/leafer-ui@2.3.6/dist/web.min.js"></script>
+<!-- leafer-ui for Web handles canvas taps, text drawing, and measurement -->
+<script>
+  const { Leafer: Poster, Box, Rect, Text, PointerEvent: PosterPointer } = LeaferUI
+  const $ = id => document.getElementById(id)
+  const board = new Poster({ view: $('stage'), fill: '#f4ecd6' })
+  const specs = [
+    { id:'headline',name:'Poster headline',value:'Weekend plant workshop',y:54,size:23,height:62 },
+    { id:'detail',name:'Event details',value:'Saturday 14:00 · Botanical prints',y:151,size:16,height:48 }
+  ]
+  const width = Math.min(264, $('stage').clientWidth - 44)
+  const views = new Map()
+  let editing = null
+  board.add(new Rect({ x:22,y:238,width,height:18,fill:'#598f7c',cornerRadius:6 }))
+
+  for (const spec of specs) {
+    const box = new Box({ x:22,y:spec.y,width,height:spec.height,fill:'#fff8e4',
+      stroke:'#b9c2a4',cursor:'pointer',hitChildren:false })
+    const view = new Text({
+      x:8,y:5,width:width-16,text:spec.value,fontSize:spec.size,lineHeight:spec.size*1.15,
+      textWrap:'break',fill:'#1c4438'
+    })
+    box.add(view)
+    board.add(box)
+    views.set(spec.id,{box,view,spec})
+    box.on(PosterPointer.TAP, () => begin(spec.id))
+  }
+  const probe = new Text({ width:width-16,textWrap:'break' })
+
+  function begin(id) {
+    editing = id
+    const { spec,view } = views.get(id)
+    $('field').textContent = spec.name
+    $('draft').value = view.text
+    for (const key of ['draft','apply','cancel']) $(key).disabled = false
+    $('status').textContent = 'The canvas will update when you apply the edit.'
+    for (const [key,{box}] of views) box.stroke = key === id ? '#458471' : '#b9c2a4'
+    $('draft').focus()
+  }
+  function finish(message) {
+    editing = null
+    for (const key of ['draft','apply','cancel']) $(key).disabled = true
+    $('draft').value = ''
+    $('field').textContent = 'No text area selected'
+    $('status').textContent = message
+    for (const {box} of views.values()) box.stroke = '#b9c2a4'
+  }
+  $('panel').onsubmit = event => {
+    event.preventDefault()
+    if (!editing) return
+    const { spec,view } = views.get(editing)
+    const value = $('draft').value.trim()
+    // Measure the draft with the same text width and line height as the field.
+    probe.set({ text:value,fontSize:spec.size,lineHeight:spec.size*1.15 })
+    if (!value || probe.getBounds('content','inner').height > spec.height-10) {
+      $('status').textContent = 'The text is empty or exceeds the field. Shorten it before applying.'
+      return
+    }
+    view.text = value
+    finish('Updated the selected text area.')
+  }
+  $('cancel').onclick = () => finish('Canceled. The draft was discarded.')
+</script>
+</html>

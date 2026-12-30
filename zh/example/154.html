@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>品牌灵感板 · 取色</title>
+<style>
+  body { margin:24px; font:16px sans-serif; color:#283955 }
+  #view { width:720px; height:400px; background:#edf1f6 }
+  button { padding:8px 12px; margin:10px 8px 0 0 }
+</style>
+<p>点左侧海报取色，拖动右侧色块调整位置。</p>
+<div id="view"></div>
+<button id="small">缩小参考图</button><button id="reset">重置</button>
+<output></output>
+<script src="https://unpkg.com/leafer-editor@2.3.6/dist/web.min.js"></script> <!-- leafer-editor 主库，含选区与移动工具 -->
+<script>
+  const U = LeaferUI
+  const app = new U.App({ view: document.querySelector('#view'), tree: {}, sky: {},
+    editor: { resizeable: false, rotateable: false, skewable: false } })
+  // 离屏原图用于取样，预览只显示一半尺寸
+  const source = document.createElement('canvas')
+  source.width = 800
+  source.height = 640
+  const ctx = source.getContext('2d', { willReadFrequently: true })
+  ctx.fillStyle = '#154d53'
+  ctx.fillRect(0, 0, 800, 640)
+  ctx.fillStyle = '#f8c95f'
+  ctx.beginPath()
+  ctx.arc(400, 280, 200, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#dc6145'
+  ctx.fillRect(0, 400, 800, 240)
+  ctx.clearRect(0, 0, 120, 120)
+  const poster = new U.Image({ x: 24, y: 40, width: 400, height: 320, url: source.toDataURL() })
+  app.tree.add(poster)
+  const chips = new U.Group()
+  app.tree.add(chips)
+  const output = document.querySelector('output')
+  poster.on('tap', event => {
+    const p = event.getInnerPoint(poster)
+    const x = Math.floor(p.x * source.width / poster.width)
+    const y = Math.floor(p.y * source.height / poster.height)
+    const [r, g, b, a] = ctx.getImageData(x, y, 1, 1).data
+    if (!a) { output.textContent = '透明区域，未添加'; return }
+    const hex = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')
+    const n = chips.children.length
+    if (n >= 6) { output.textContent = '色板已满'; return }
+    // 色值和色样作为整体移动，保存取样来源
+    const chip = new U.Box({ x: 456 + n % 2 * 126, y: 40 + Math.floor(n / 2) * 112,
+      width: 108, height: 94, cornerRadius: 10, fill: 'white', editable: true,
+      data: { x, y, hex } })
+    chip.add(new U.Rect({ x: 6, y: 6, width: 96, height: 54, fill: hex, hittable: false }))
+    chip.add(new U.Text({ x: 12, y: 66, text: hex, fontSize: 16, hittable: false }))
+    chips.add(chip)
+    output.textContent = hex + ' · (' + x + ', ' + y + ')'
+  })
+  document.querySelector('#small').onclick = () => poster.set({ scaleX: 0.75, scaleY: 0.75 })
+  document.querySelector('#reset').onclick = () => {
+    app.editor.cancel()
+    chips.removeAll()
+    poster.set({ scaleX: 1, scaleY: 1 })
+    output.textContent = ''
+  }
+</script>
+</html>
